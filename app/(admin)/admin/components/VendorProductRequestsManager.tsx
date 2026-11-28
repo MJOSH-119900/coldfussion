@@ -10,14 +10,19 @@ export default function VendorProductRequestsManager() {
     const [comments, setComments] = useState<Record<string, string>>({});
     const [filter, setFilter] = useState<'pending' | 'approved' | 'rejected' | 'revoked' | 'all'>('pending');
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [workingId, setWorkingId] = useState('');
     const { notify } = useToast();
 
     async function reload() {
+        setLoadError('');
         try {
             setRequests(await getVendorProductRequestsAction());
         } catch (error) {
-            notify('error', error instanceof Error ? error.message : 'Could not load vendor product requests.', 'Requests unavailable');
+            const message = error instanceof Error ? error.message : 'Could not load vendor product requests.';
+            setLoadError(message);
+            notify('error', message, 'Requests unavailable');
+            throw error;
         } finally {
             setLoading(false);
         }
@@ -28,7 +33,11 @@ export default function VendorProductRequestsManager() {
         void getVendorProductRequestsAction().then(requests => {
             if (active) setRequests(requests);
         }).catch(error => {
-            if (active) notify('error', error instanceof Error ? error.message : 'Could not load vendor product requests.', 'Requests unavailable');
+            if (active) {
+                const message = error instanceof Error ? error.message : 'Could not load vendor product requests.';
+                setLoadError(message);
+                notify('error', message, 'Requests unavailable');
+            }
         }).finally(() => {
             if (active) setLoading(false);
         });
@@ -82,8 +91,9 @@ export default function VendorProductRequestsManager() {
         {(['pending', 'approved', 'rejected', 'revoked', 'all'] as const).map(value => <button key={value} type="button" onClick={() => setFilter(value)} aria-pressed={filter === value} className={`rounded-full border px-3 py-1.5 text-xs font-bold capitalize ${filter === value ? 'border-violet-700 bg-violet-700 text-white' : 'border-slate-200 bg-white text-slate-600'}`}>{value}{value === 'pending' ? ` (${pendingCount})` : value === 'approved' ? ` (${approvedCount})` : ''}</button>)}
       </div>
       <div className="mt-5 space-y-4">
-        {loading && <p className="py-8 text-center text-sm text-slate-500">Loading product requests…</p>}
-        {!loading && visibleRequests.map(request => <article key={request.request_id} className="rounded-2xl border border-slate-200 p-4 sm:p-5">
+        {loading && <p role="status" className="py-8 text-center text-sm text-slate-500">Loading product requests…</p>}
+        {!loading && loadError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p>Could not load product requests: {loadError}</p><button type="button" onClick={() => { setLoading(true); void reload().catch(() => undefined); }} className="mt-3 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold">Try again</button></div>}
+        {!loading && !loadError && visibleRequests.map(request => <article key={request.request_id} className="rounded-2xl border border-slate-200 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-lg font-black">{request.product_name}</p>
@@ -121,7 +131,7 @@ export default function VendorProductRequestsManager() {
           </div>}
           {request.reviewed_at && <p className="mt-3 text-xs text-slate-400">Reviewed {new Date(request.reviewed_at).toLocaleString()} by {request.reviewed_by || 'admin'}</p>}
         </article>)}
-        {!loading && !visibleRequests.length && <p className="py-10 text-center text-sm text-slate-500">{filter === 'pending' ? 'No pending product requests.' : `No ${filter === 'all' ? '' : `${filter} `}requests.`}</p>}
+        {!loading && !loadError && !visibleRequests.length && <p className="py-10 text-center text-sm text-slate-500">{filter === 'pending' ? 'No pending product requests.' : `No ${filter === 'all' ? '' : `${filter} `}requests.`}</p>}
       </div>
     </section>;
 }

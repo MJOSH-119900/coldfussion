@@ -23,13 +23,13 @@ import AccountPasswordSecurity from '../../components/PasswordSecurity';
 import UpgradeAnnouncement from '../../(public)/components/UpgradeAnnouncement';
 
 const sections = [
-  { id: 'Overview', label: 'Overview', icon: 'â–¦' },
-  { id: 'Products', label: 'My products', icon: 'â–¡' },
-  { id: 'Product access', label: 'Product access', icon: 'âœ“' },
-  { id: 'Giveaways', label: 'Giveaways', icon: 'âœ¦' },
-  { id: 'Orders', label: 'Orders', icon: 'â‡„' },
-  { id: 'Profile', label: 'Store profile', icon: 'âš™' },
-  { id: 'Security', label: 'Security', icon: 'âŒ‘' },
+  { id: 'Overview', label: 'Overview', icon: 'O' },
+  { id: 'Products', label: 'My products', icon: 'P' },
+  { id: 'Product access', label: 'Product access', icon: 'A' },
+  { id: 'Giveaways', label: 'Giveaways', icon: 'G' },
+  { id: 'Orders', label: 'Orders', icon: 'O' },
+  { id: 'Profile', label: 'Store profile', icon: 'S' },
+  { id: 'Security', label: 'Security', icon: 'K' },
 ] as const;
 const sectionGroups = [
   { label: 'Workspace', items: [sections[0], sections[1], sections[2], sections[3], sections[4]] },
@@ -186,7 +186,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
   const statCards = stats ? [
     ['Products', stats.products], ['Inventory', stats.inventory], ['Enquiries', stats.enquiries],
     ['Pending orders', stats.pending], ['Acknowledged / Processing', stats.confirmed],
-    ['Completed sales', stats.sold], ['Revenue', `â‚¦${Number(stats.revenue || 0).toLocaleString()}`],
+    ['Completed sales', stats.sold], ['Revenue', `NGN ${Number(stats.revenue || 0).toLocaleString()}`],
   ] : [];
   const canPublishProduct = Boolean(productAccess && productAccess.remaining_permissions > 0);
   const permissionRevision = productAccess
@@ -215,7 +215,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
               <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-slate-500">{group.label}</p>
               <div className="space-y-1">{group.items.map(item => (
                 <button key={item.id} onClick={() => selectSection(item.id)} aria-current={section === item.id ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-sm font-semibold transition ${section === item.id ? 'bg-violet-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>
-                  <span className="w-5 text-center text-base">{item.icon}</span>{item.label}
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white/10 text-[10px] font-black">{item.icon}</span>{item.label}
                 </button>
               ))}</div>
             </div>)}
@@ -241,7 +241,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <Link href="/" className="hidden rounded-xl bg-white px-4 py-2 text-sm font-bold shadow-sm ring-1 ring-slate-200 sm:inline-flex">Storefront â†—</Link>
+                <Link href="/" className="hidden rounded-xl bg-white px-4 py-2 text-sm font-bold shadow-sm ring-1 ring-slate-200 sm:inline-flex">Storefront</Link>
                 <button type="button" onClick={() => void refresh()} className="hidden rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold shadow-sm sm:inline-flex">Refresh</button>
                 <button type="button" onClick={logout} className="hidden rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-bold text-red-600 shadow-sm hover:bg-red-50 sm:inline-flex">Log out</button>
               </div>
@@ -260,7 +260,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
                   <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-slate-500">{group.label}</p>
                   <div className="space-y-1">{group.items.map(item => (
                     <button key={item.id} onClick={() => selectSection(item.id)} aria-current={section === item.id ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-sm font-semibold transition ${section === item.id ? 'bg-violet-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>
-                      <span className="w-5 text-center text-base">{item.icon}</span>{item.label}
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-current/10 text-[10px] font-black">{item.icon}</span>{item.label}
                     </button>
                   ))}</div>
                 </div>)}
@@ -282,11 +282,11 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
                   <h2 className="mt-1 text-lg font-black text-slate-950">Great photos help products get noticed</h2>
                   <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">Post clear, well-lit pictures of the actual item. A clean background and a few useful angles help customers feel confident and can attract more buyers.</p>
                 </div>
-                <button type="button" onClick={() => { setSection(canPublishProduct ? 'Products' : 'Product access'); setEditing(undefined); }} disabled={!canPublishProduct} className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50">{canPublishProduct ? 'Add product photos' : 'View product access'}</button>
+                <button type="button" onClick={() => { setEditing(undefined); setPreferredRequestId(''); setSection(canPublishProduct ? 'Products' : 'Product access'); if (canPublishProduct) requestAnimationFrame(() => document.getElementById('vendor-product-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }} className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-700">{canPublishProduct ? 'Add product' : 'View product access'}</button>
               </section>
               {productAccessError && <p role="alert" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">{productAccessError}</p>}
               {productAccess && <section className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div><p className="text-xs font-bold uppercase tracking-[.16em] text-violet-700">Product permission</p><p className="mt-1 font-black">{productAccess.main_category} / {productAccess.subcategory}</p><p className="mt-1 text-sm text-slate-500">{productAccess.published_products} published Â· {productAccess.remaining_permissions} permission(s) remaining</p></div>
+                <div><p className="text-xs font-bold uppercase tracking-[.16em] text-violet-700">Product permission</p><p className="mt-1 font-black">{productAccess.main_category} / {productAccess.subcategory}</p><p className="mt-1 text-sm text-slate-500">{productAccess.published_products} published | {productAccess.remaining_permissions} permission(s) remaining</p></div>
                 <button type="button" onClick={() => setSection('Product access')} className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-bold text-violet-800">View requests and access</button>
               </section>}
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -294,12 +294,12 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
               </div>
               <div className="mt-6 grid gap-6 xl:grid-cols-2">
                 <section className="rounded-2xl border border-slate-200 bg-white p-5">
-                  <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Recent products</h2><p className="mt-1 text-sm text-slate-500">Your current storefront listings</p></div><button onClick={() => setSection('Products')} className="text-sm font-bold text-violet-700">Manage products â†’</button></div>
-                  <div className="mt-4 space-y-3">{products.slice(0, 5).map(product => <div key={product.id} className="flex items-center gap-3"><img src={product.images?.[0]} alt="" className="h-12 w-12 rounded-lg object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{product.title}</p><p className="text-xs text-slate-500">â™¥ {product.likes_count || 0} likes Â· {product.available_quantity ?? 0} in stock</p></div><span className="text-xs font-bold">â‚¦{product.price.toLocaleString()}</span></div>)}{!products.length && <p className="py-6 text-center text-sm text-slate-500">No products published yet.</p>}</div>
+                  <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Recent products</h2><p className="mt-1 text-sm text-slate-500">Your current storefront listings</p></div><button onClick={() => setSection('Products')} className="text-sm font-bold text-violet-700">Manage products &rarr;</button></div>
+                  <div className="mt-4 space-y-3">{products.slice(0, 5).map(product => <div key={product.id} className="flex items-center gap-3"><img src={product.images?.[0]} alt="" className="h-12 w-12 rounded-lg object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{product.title}</p><p className="text-xs text-slate-500">{product.likes_count || 0} likes | {product.available_quantity ?? 0} in stock</p></div><span className="text-xs font-bold">NGN {product.price.toLocaleString()}</span></div>)}{!products.length && <p className="py-6 text-center text-sm text-slate-500">No products published yet.</p>}</div>
                 </section>
                 <section className="rounded-2xl border border-slate-200 bg-white p-5">
-                  <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Recent orders</h2><p className="mt-1 text-sm text-slate-500">Track buyer requests and sales</p></div><button onClick={() => setSection('Orders')} className="text-sm font-bold text-violet-700">View orders â†’</button></div>
-                  <div className="mt-4 space-y-3">{orders.slice(0, 5).map(order => <div key={order.order_id} className="flex items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="truncate text-sm font-bold">{order.order_id}</p><p className="text-xs text-slate-500">{order.customer_name || 'Customer'} Â· {new Date(order.created_at).toLocaleDateString()}</p></div><span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-700">{order.status}</span></div>)}{!orders.length && <p className="py-6 text-center text-sm text-slate-500">No marketplace orders yet.</p>}</div>
+                  <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Recent orders</h2><p className="mt-1 text-sm text-slate-500">Track buyer requests and sales</p></div><button onClick={() => setSection('Orders')} className="text-sm font-bold text-violet-700">View orders &rarr;</button></div>
+                  <div className="mt-4 space-y-3">{orders.slice(0, 5).map(order => <div key={order.order_id} className="flex items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="truncate text-sm font-bold">{order.order_id}</p><p className="text-xs text-slate-500">{order.customer_name || 'Customer'} | {new Date(order.created_at).toLocaleDateString()}</p></div><span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-700">{order.status}</span></div>)}{!orders.length && <p className="py-6 text-center text-sm text-slate-500">No marketplace orders yet.</p>}</div>
                 </section>
               </div>
             </>}
@@ -318,32 +318,55 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
 
             {section === 'Products' && <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
               <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">My products ({products.length})</h2><p className="mt-1 text-sm text-slate-500">Published products appear in the admin product catalogue.</p></div><button disabled={!canPublishProduct} onClick={() => { setEditing(undefined); setPreferredRequestId(''); }} className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">+ Add product</button></div>
-                <div className="mt-4 space-y-2">{products.map(product => <div key={product.id} className="flex items-center justify-between gap-3 rounded-xl border p-3"><div className="flex min-w-0 items-center gap-3"><img src={product.images?.[0]} className="h-12 w-12 rounded-lg object-cover" alt=""/><div className="min-w-0"><p className="truncate font-bold">{product.title}</p><p className="text-xs font-semibold text-violet-700">{product.category} / {product.subcategory || 'No subcategory'}</p><p className="text-xs text-slate-500">â™¥ {product.likes_count || 0} likes Â· {product.condition === 'spare-part' ? 'Spare part' : product.condition || 'New'} Â· {product.location || 'Location not set'} Â· â‚¦{product.size_prices?.length ? `From ${Math.min(...product.size_prices.map(v => v.price)).toLocaleString()}` : product.price.toLocaleString()}</p><p className="mt-1 text-xs text-slate-500">Stock: {product.available_quantity ?? 0} Â· {(product.available_quantity ?? 0) <= 0 ? 'Unavailable' : 'Available'}</p></div></div><button onClick={() => setEditing(product)} className="shrink-0 rounded-lg border px-3 py-1.5 text-xs font-bold hover:border-violet-400">Edit</button><button type="button" disabled={deletingProductId === product.id} onClick={() => void deleteProduct(product)} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50">{deletingProductId === product.id ? 'Deletingâ€¦' : 'Delete'}</button></div>)}{!products.length && <p className="py-8 text-center text-sm text-slate-500">No products yet. Use Add product to publish your first listing.</p>}</div>
+                <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">My products ({products.length})</h2><p className="mt-1 text-sm text-slate-500">Published products appear in the admin product catalogue.</p></div><div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row"><button type="button" onClick={() => void refresh()} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 sm:w-auto">Refresh</button><button type="button" onClick={() => { setEditing(undefined); setPreferredRequestId(''); if (canPublishProduct) requestAnimationFrame(() => document.getElementById('vendor-product-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); else setSection('Product access'); }} className="w-full rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700 sm:w-auto">{canPublishProduct ? '+ Add product' : 'View product access'}</button></div></div>
+                <div className="mt-5 space-y-3">
+                  {products.map(product => <article key={product.id} className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-violet-200 hover:shadow-md sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <div className="flex min-w-0 items-center gap-4">
+                      {product.images?.[0]
+                        ? <img src={product.images[0]} className="h-16 w-16 shrink-0 rounded-xl bg-slate-100 object-cover" alt=""/>
+                        : <div aria-hidden="true" className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-violet-50 text-xs font-black text-violet-500">IMG</div>}
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-slate-950">{product.title}</p>
+                        <p className="mt-1 truncate text-xs font-semibold text-violet-700">{product.category} / {product.subcategory || 'No subcategory'}</p>
+                        <p className="mt-1 truncate text-xs text-slate-500">{product.likes_count || 0} likes <span className="px-1 text-slate-300">|</span> {product.condition === 'spare-part' ? 'Spare part' : product.condition || 'New'} <span className="px-1 text-slate-300">|</span> {product.location || 'Location not set'}</p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-bold text-slate-900">NGN {product.size_prices?.length ? `From ${Math.min(...product.size_prices.map(v => v.price)).toLocaleString()}` : product.price.toLocaleString()}</span>
+                          <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-600">Stock: {product.available_quantity ?? 0}</span>
+                          <span className={`rounded-full px-2 py-1 font-semibold ${(product.available_quantity ?? 0) > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{(product.available_quantity ?? 0) > 0 ? 'Available' : 'Out of stock'}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 sm:justify-end">
+                      <button type="button" onClick={() => setEditing(product)} className="min-w-20 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-bold text-violet-800 transition hover:border-violet-400 hover:bg-violet-100">Edit</button>
+                      <button type="button" disabled={deletingProductId === product.id} onClick={() => void deleteProduct(product)} className="min-w-20 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-bold text-rose-700 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-50">{deletingProductId === product.id ? 'Deleting...' : 'Delete'}</button>
+                    </div>
+                  </article>)}
+                  {!products.length && <p className="rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-slate-500">No products yet. Use Add product to publish your first listing.</p>}
+                </div>
               </section>
-              <div className="min-w-0 xl:sticky xl:top-28 xl:self-start">
+              <div id="vendor-product-form" className="min-w-0 scroll-mt-28 xl:sticky xl:top-28 xl:self-start">
                 {productAccess && (editing || canPublishProduct)
                   ? <ProductForm key={editing?.id || `new-product-${permissionRevision}-${preferredRequestId}`} currentVendorId={vendorId} editProduct={editing} products={products} vendorProductAccess={productAccess} preferredRequestId={preferredRequestId} onSuccess={async () => { setEditing(undefined); await refresh(); }} onCancel={() => { setEditing(undefined); setPreferredRequestId(''); }}/>
-                  : <div role={productAccessError ? 'alert' : 'status'} className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">{productAccessError || 'No upload permission remains. Submit a product request and wait for admin approval before publishing another listing.'}<button type="button" onClick={() => setSection('Product access')} className="mt-3 block font-bold text-violet-700">Manage product access â†’</button></div>}
+                  : <div role={productAccessError ? 'alert' : 'status'} className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">{productAccessError || 'No upload permission remains. Submit a product request and wait for admin approval before publishing another listing.'}<button type="button" onClick={() => setSection('Product access')} className="mt-3 block font-bold text-violet-700">Manage product access &rarr;</button></div>}
               </div>
             </div>}
 
             {section === 'Orders' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Orders</h2><p className="mt-1 text-sm text-slate-500">WhatsApp handoffs and order progress</p></div><span className="text-sm text-slate-500">{orders.length} order(s)</span></div>
               <div className="mt-4 space-y-3">{orders.map(order => <div key={order.order_id} className="rounded-xl border p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-black">{order.order_id}</p><p className="text-xs text-slate-500">Checkout: {order.checkout_id || 'â€”'} Â· {new Date(order.created_at).toLocaleString()} Â· {order.customer_name || 'Customer'}{order.customer_phone ? ` Â· ${order.customer_phone}` : ''}</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold">{order.status}</span></div>
-                <div className="mt-3 space-y-1 text-sm">{order.items.map((item, index) => <p key={`${item.product_id}-${index}`}>{item.product_name}{item.selected_size ? ` (${item.selected_size})` : ''} Ã— {item.quantity} â€” â‚¦{item.subtotal.toLocaleString()}</p>)}</div>
-                <p className="mt-2 font-black">â‚¦{order.total.toLocaleString()}</p>
-                {order.customer_received_at && <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Customer confirmed receipt Â· {new Date(order.customer_received_at).toLocaleString()}</p>}
-                {!order.customer_received_at && order.receipt_confirmation_sent_at && <p className="mt-3 text-xs font-semibold text-amber-700">Receipt confirmation link sent Â· awaiting customer</p>}
+                <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-black">{order.order_id}</p><p className="text-xs text-slate-500">Checkout: {order.checkout_id || 'N/A'} | {new Date(order.created_at).toLocaleString()} | {order.customer_name || 'Customer'}{order.customer_phone ? ` | ${order.customer_phone}` : ''}</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold">{order.status}</span></div>
+                <div className="mt-3 space-y-1 text-sm">{order.items.map((item, index) => <p key={`${item.product_id}-${index}`}>{item.product_name}{item.selected_size ? ` (${item.selected_size})` : ''} x {item.quantity} - NGN {item.subtotal.toLocaleString()}</p>)}</div>
+                <p className="mt-2 font-black">NGN {order.total.toLocaleString()}</p>
+                {order.customer_received_at && <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Customer confirmed receipt | {new Date(order.customer_received_at).toLocaleString()}</p>}
+                {!order.customer_received_at && order.receipt_confirmation_sent_at && <p className="mt-3 text-xs font-semibold text-amber-700">Receipt confirmation link sent | awaiting customer</p>}
                 <div className="mt-3 flex flex-wrap gap-2">{order.status === 'Pending' && <button onClick={() => changeOrderStatus(order.order_id, 'Acknowledged', 'You acknowledged this order.', 'Order acknowledged')} className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white">Acknowledge order</button>}{order.status === 'Acknowledged' && <button onClick={() => changeOrderStatus(order.order_id, 'Processing', 'Order moved to processing.', 'Order updated')} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white">Start processing</button>}{order.status === 'Processing' && <button onClick={() => changeOrderStatus(order.order_id, 'Completing', 'Completed sale recorded and inventory deducted.', 'Sale completed')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Confirm completed sale</button>}{['Pending', 'Acknowledged', 'Processing'].includes(order.status) && <><button onClick={() => changeOrderStatus(order.order_id, 'Rejected', 'Order rejected.', 'Order updated')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-600">Reject</button><button onClick={() => changeOrderStatus(order.order_id, 'Cancelled', 'Order cancelled.', 'Order updated')} className="rounded-lg border px-3 py-2 text-xs font-bold">Cancel</button></>}</div>
                 {order.status === 'Sold' && !order.customer_received_at && <VendorReceiptConfirmation order={order}/>}
               </div>)}{!orders.length && <p className="py-10 text-center text-sm text-slate-500">No marketplace orders yet.</p>}</div>
             </section>}
 
-            {section === 'Profile' && <section className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="text-xl font-black">Store contact details</h2><p className="mt-1 text-sm text-slate-500">Customers use this WhatsApp number to contact you about products, availability and payment.</p><label className="mt-5 block text-sm font-bold text-slate-700">Customer WhatsApp number<input value={whatsapp} onChange={event => setWhatsapp(event.target.value)} inputMode="tel" placeholder="2348012345678" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"/></label><p className="mt-2 text-xs text-slate-500">Include your country code, e.g. 2348012345678.</p><button disabled={savingWhatsApp} onClick={saveWhatsApp} className="mt-4 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{savingWhatsApp ? 'Savingâ€¦' : 'Save WhatsApp number'}</button></section>}
+            {section === 'Profile' && <section className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="text-xl font-black">Store contact details</h2><p className="mt-1 text-sm text-slate-500">Customers use this WhatsApp number to contact you about products, availability and payment.</p><label className="mt-5 block text-sm font-bold text-slate-700">Customer WhatsApp number<input value={whatsapp} onChange={event => setWhatsapp(event.target.value)} inputMode="tel" placeholder="2348012345678" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"/></label><p className="mt-2 text-xs text-slate-500">Include your country code, e.g. 2348012345678.</p><button disabled={savingWhatsApp} onClick={saveWhatsApp} className="mt-4 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{savingWhatsApp ? 'Saving...' : 'Save WhatsApp number'}</button></section>}
             {section === 'Security' && <AccountPasswordSecurity role="vendor" />}
-            {loading && <p className="mt-6 text-center text-sm text-slate-500">Loading your vendor workspaceâ€¦</p>}
+            {loading && <p className="mt-6 text-center text-sm text-slate-500">Loading your vendor workspace...</p>}
           </div>
         </main>
       </div>

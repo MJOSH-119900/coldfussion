@@ -123,6 +123,7 @@ async function readFromStore<T>(tx: StoreTransaction, name: JsonFileName, fallba
                 setup_token_hash: row.setupTokenHash ?? undefined,
                 setup_token_expires_at: row.setupTokenExpiresAt ?? undefined,
                 setup_token_used_at: row.setupTokenUsedAt ?? undefined,
+                setup_link_requested_at: row.setupLinkRequestedAt ?? undefined,
             }));
             break;
         }
@@ -320,6 +321,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 setupTokenHash: data.setup_token_hash == null ? undefined : String(data.setup_token_hash),
                 setupTokenExpiresAt: data.setup_token_expires_at == null ? undefined : String(data.setup_token_expires_at),
                 setupTokenUsedAt: data.setup_token_used_at == null ? undefined : String(data.setup_token_used_at),
+                setupLinkRequestedAt: data.setup_link_requested_at == null ? undefined : String(data.setup_link_requested_at),
             })) as any });
             return;
         }

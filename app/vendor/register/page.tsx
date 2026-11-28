@@ -2,12 +2,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { getVendorApplicationSettingsAction, registerVendorAction } from '../../(admin)/admin/actions';
+import { getVendorApplicationSettingsAction, registerVendorAction, requestVendorWhatsAppSetupLinkAction } from '../../(admin)/admin/actions';
 import { useToast } from '../../components/ToastProvider';
 import { useBranding } from '../../(public)/components/BrandingProvider';
 import { optimizeImageInput } from '../../../lib/image-optimizer';
 import { getProductSubcategories, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
 import { DEFAULT_VENDOR_ONBOARDING_SETTINGS, type VendorOnboardingSettings } from '../../../lib/vendor-onboarding';
+import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
 
 const businessFields = [
     { name: 'username', label: 'Username', type: 'text', placeholder: 'Choose a seller name', autoComplete: 'username' },
@@ -30,6 +31,10 @@ export default function VendorRegister() {
     const [requestId, setRequestId] = useState('');
     const [whatsappSettingsUnavailable, setWhatsappSettingsUnavailable] = useState(false);
     const [invitationSent, setInvitationSent] = useState(false);
+    const [applicationEmail, setApplicationEmail] = useState('');
+    const [requestingSetupLink, setRequestingSetupLink] = useState(false);
+    const [setupRequestMessage, setSetupRequestMessage] = useState('');
+    const [setupRequestWhatsappUrl, setSetupRequestWhatsappUrl] = useState('');
     const [onboardingSettings, setOnboardingSettings] = useState<VendorOnboardingSettings>(DEFAULT_VENDOR_ONBOARDING_SETTINGS);
     const [settingsLoaded, setSettingsLoaded] = useState(false);
     const [mainCategory, setMainCategory] = useState('');
@@ -66,6 +71,7 @@ export default function VendorRegister() {
             setWhatsappUrl(result.whatsappUrl || '');
             setWhatsappSettingsUnavailable(Boolean(result.whatsappSettingsUnavailable));
             setInvitationSent(Boolean(result.invitationSent));
+            setApplicationEmail(String(new FormData(form).get('email') || ''));
             notify('success', 'Your seller application is waiting for admin approval.', 'Application submitted');
         }
         catch (err) {
@@ -113,7 +119,27 @@ export default function VendorRegister() {
               {whatsappUrl
                 ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-200">Share application on WhatsApp ↗</a>
                 : <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{whatsappSettingsUnavailable ? 'Your application is saved, but admin WhatsApp settings could not be loaded. Contact the store administrator to share your application.' : 'Admin WhatsApp is not configured. Your application is saved and visible to the administrator.'}</p>}
-              <div><Link href="/" className="mt-6 inline-block text-sm font-bold text-violet-700 hover:text-violet-900">Back to storefront</Link></div>
+              <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
+                <h3 className="font-bold text-slate-900">Can’t use the setup email link?</h3>
+                <p className="mt-1 text-sm leading-6 text-slate-600">Request a one-time WhatsApp setup link. The request is recorded for the admin to review; an admin must verify your application and generate the link. The email option remains available too.</p>
+                <button type="button" disabled={requestingSetupLink || !requestId} onClick={async () => {
+                  setRequestingSetupLink(true);
+                  setSetupRequestMessage('');
+                  try {
+                    const result = await requestVendorWhatsAppSetupLinkAction(requestId, applicationEmail);
+                    if (!result.success) throw new Error(result.error || 'Could not record the setup link request.');
+                    setSetupRequestWhatsappUrl(result.whatsappUrl || '');
+                    setSetupRequestMessage(result.whatsappUrl ? 'Request recorded. Send the prepared WhatsApp message so the admin can verify and respond.' : 'Your request is recorded for the admin. Admin WhatsApp is not configured, so please use the store’s support contact as well.');
+                  } catch (error) {
+                    setSetupRequestMessage(error instanceof Error ? error.message : 'Could not record the setup link request.');
+                  } finally {
+                    setRequestingSetupLink(false);
+                  }
+                }} className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 disabled:opacity-50">{requestingSetupLink ? 'Recording request…' : 'Request one-time setup link'}</button>
+                {setupRequestMessage && <p role="status" className="mt-3 text-sm text-slate-700">{setupRequestMessage}</p>}
+                {setupRequestWhatsappUrl && <a href={setupRequestWhatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">Send request on WhatsApp ↗</a>}
+              </div>
+              <div><BackToStorefrontLink className="mt-6"/></div>
             </div> : <form encType="multipart/form-data" onSubmit={submit} className="space-y-9">
               <section aria-labelledby="seller-business-heading">
                 <div className="mb-5">

@@ -1,10 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import type { OrderReceiptConfirmation } from '../../(public)/components/types/store';
 import { confirmCustomerReceiptAction } from '../../../lib/marketplace';
 import { useToast } from '../../components/ToastProvider';
+import { BackToStorefrontLink, ContinueShoppingLink } from '../../(public)/components/StorefrontLinks';
 
 export default function ReceiptConfirmationClient({
     token,
@@ -36,7 +36,7 @@ export default function ReceiptConfirmationClient({
         }
     }
 
-    return <main className="mx-auto max-w-xl px-4 py-16">
+    return <main className="mx-auto max-w-xl px-4 py-8 sm:py-12"><BackToStorefrontLink className="mb-6"/>
       <section className="rounded-3xl border border-emerald-200 bg-white p-7 shadow-sm sm:p-10">
         <p className="text-xs font-bold uppercase tracking-[.2em] text-emerald-700">Order receipt</p>
         <h1 className="mt-2 text-3xl font-black text-slate-950">{confirmedAt ? 'Receipt confirmed' : 'Confirm you received your order'}</h1>
@@ -48,7 +48,7 @@ export default function ReceiptConfirmationClient({
         {confirmedAt
           ? <p role="status" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">Your receipt was confirmed on {new Date(confirmedAt).toLocaleString()}.</p>
           : <><p className="mt-4 text-xs leading-5 text-slate-500">This one-time confirmation link expires {new Date(confirmation.expires_at).toLocaleString()}.</p><button type="button" disabled={submitting} onClick={() => void confirmReceipt()} className="mt-5 w-full rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">{submitting ? 'Confirming receipt…' : 'I confirm that I received this order'}</button>{error && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">{error}</p>}</>}
-        <Link href="/" className="mt-6 inline-flex text-sm font-bold text-violet-700">Continue shopping →</Link>
+        <ContinueShoppingLink className="mt-6 w-full"/>
       </section>
     </main>;
 }

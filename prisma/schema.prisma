@@ -148,6 +148,7 @@ model VendorRequest {
   setupTokenHash      String? @map("setup_token_hash")
   setupTokenExpiresAt String? @map("setup_token_expires_at")
   setupTokenUsedAt    String? @map("setup_token_used_at")
+  setupLinkRequestedAt String? @map("setup_link_requested_at")
 
   @@index([email])
   @@index([status])

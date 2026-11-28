@@ -3,6 +3,7 @@ import Link from 'next/link';
 import AboutPortraitPlaceholder from '../(public)/components/AboutPortraitPlaceholder';
 import { getBrandSettings } from '../../lib/branding';
 import { getOwnerAbout } from '../../lib/about';
+import { BackToStorefrontLink } from '../(public)/components/StorefrontLinks';
 
 export async function generateMetadata(): Promise<Metadata> {
     const [brand, profile] = await Promise.all([getBrandSettings(), getOwnerAbout()]);
@@ -17,9 +18,7 @@ export default async function AboutPage() {
 
     return (
         <main className="mx-auto w-full max-w-6xl px-4 pb-20 pt-8 sm:px-6 sm:pt-12">
-            <Link href="/" className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm transition hover:border-violet-300 hover:text-violet-700">
-                <span aria-hidden="true">←</span> Back to {brand.companyName}
-            </Link>
+            <BackToStorefrontLink label={`Back to ${brand.companyName}`}/>
 
             {profile.isDemo && <div role="status" className="mt-6 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm leading-6 text-violet-900">
                 <strong>Demo profile:</strong> This sample shows how the owner story will look. The store owner can replace it from the Admin dashboard.

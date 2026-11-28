@@ -40,9 +40,9 @@ Configure these values in `.env.local` and in production server settings:
 - `NEXT_PUBLIC_SITE_URL` — canonical HTTPS URL used in Auth callbacks; development defaults to `http://localhost:3000`
 - `CRON_SECRET` — a random server-only value of at least 32 characters used to protect the database activity ping endpoint.
 
-Configure Supabase Auth email delivery, require email confirmation, and allow `https://coldfussion.vercel.app/auth/callback` in Supabase Auth URL settings. The Invite user email template must link to `{{ .ConfirmationURL }}` so Supabase preserves the requested `/vendor/setup` destination. Set the site's canonical URL to `NEXT_PUBLIC_SITE_URL` in production. See [Fixing production Auth email links](#fixing-production-auth-email-links) if a message points to localhost or the storefront.
+Configure Supabase Auth email delivery, require email confirmation, and allow `https://coldfussion.vercel.app/auth/callback` in Supabase Auth URL settings. Some new Free-plan projects using Supabase's default SMTP have read-only auth email templates. In that case, configure a custom SMTP provider (or use a plan that permits template editing) before applying the click-to-verify templates below. The default `{{ .ConfirmationURL }}` can be opened by email security scanners before the recipient and its one-time token is consumed. Set the site's canonical URL to `NEXT_PUBLIC_SITE_URL` in production.
 
-Supabase Auth is the sole identity and password provider. Login email/password credentials live in Supabase Auth's `auth.users`; admin/vendor roles are stored in server-managed `app_metadata`. Vendor applications and profiles are stored in the existing Postgres `vendor_requests` and `vendors` tables. A new vendor application is saved first, then Supabase Auth emails a secure password setup link. The vendor can set a password immediately but cannot sign in to the vendor dashboard until an administrator approves the application and assigns the vendor role and ID. If the setup email cannot be sent, the application remains saved and approval retries the invitation without requiring a new application.
+Supabase Auth is the sole identity and password provider. Login email/password credentials live in Supabase Auth's `auth.users`; admin/vendor roles are stored in server-managed `app_metadata`. Vendor applications and profiles are stored in the existing Postgres `vendor_requests` and `vendors` tables. A new vendor application is saved first, then Supabase Auth emails a secure password setup link. Approval sends a fresh setup email as well, so an invitation cannot go stale while the application awaits review. The vendor can set a password immediately but cannot sign in to the vendor dashboard until an administrator approves the application and assigns the vendor role and ID. If the setup email cannot be sent, the application remains saved and can be retried by the administrator without requiring a new application.
 
 Vendor onboarding requires a unique username, email, business details, and one CAC or NIN document. Identity documents and payment receipts are capped at 1 MB, stored in the private `vendor-verification-private` Storage bucket, and shown to admins through five-minute signed URLs. Admin → Vendors can set whether payment is required, the amount and instructions, a default access period, then verify a receipt and assign access days during approval. New vendor access expires after the assigned period; existing vendors without an expiry remain unchanged. The application review target is 24 hours for weekday submissions.
 
@@ -91,10 +91,25 @@ If a password reset email opens `http://localhost:3000`, Supabase is falling bac
 1. In **Vercel → Project → Settings → Environment Variables**, set `NEXT_PUBLIC_SITE_URL` to `https://coldfussion.vercel.app` for Production. Do not include a trailing path such as `/auth/callback`. Redeploy after changing it; existing deployments keep their previous environment.
 2. In **Supabase Dashboard → Authentication → URL Configuration**, set **Site URL** to `https://coldfussion.vercel.app`.
 3. In **Redirect URLs**, add the exact production callback `https://coldfussion.vercel.app/auth/callback`. For local development, also add `http://localhost:3000/**`. If password reset is sent from Vercel Preview deployments, add the Vercel preview pattern shown in Supabase's [redirect URL guide](https://supabase.com/docs/guides/auth/redirect-urls), scoped to this Vercel team/account.
-4. In **Authentication → Email Templates → Reset Password**, make the button use Supabase's `{{ .ConfirmationURL }}` (or its redirect target) rather than a hard-coded localhost URL or `{{ .SiteURL }}`. The app's callback exchanges the Supabase code, then sends the user to `/password-reset/complete`.
-5. Save the settings, request a **new** reset email at `https://coldfussion.vercel.app/admin/password-reset`, and confirm the link begins at `https://coldfussion.vercel.app/auth/callback`. Old reset messages keep their old link and should not be reused.
+4. In **Authentication → Email Templates → Reset Password**, use a click-to-verify link so email scanners do not consume the reset token before the recipient opens it:
 
-For vendor invitations, also open **Authentication → Email Templates → Invite user** and make its invitation button use `{{ .ConfirmationURL }}`. The app sends invitations to `https://coldfussion.vercel.app/auth/callback?next=%2Fvendor%2Fsetup`; if that callback is absent from **Redirect URLs**, Supabase falls back to the Site URL and the link can open the storefront. Confirm custom SMTP is enabled for delivery to vendor addresses, not only project team addresses.
+   ```html
+   <h2>Choose a new password</h2>
+   <p>Click below to continue. On the next page, click “Verify email and continue” to use this link.</p>
+   <p><a href="{{ .SiteURL }}/auth/confirm#token_hash={{ .TokenHash }}&amp;type=recovery&amp;redirect_to={{ .RedirectTo | urlquery }}">Verify email and continue</a></p>
+   ```
+
+   If the editor is read-only on a new Free-plan project, Supabase requires a custom SMTP provider for template changes on that plan. Configure SMTP under the project's Auth email settings first, then return to these templates. A paid plan also allows template customization.
+
+5. In **Authentication → Email Templates → Invite user**, use the matching invite template:
+
+   ```html
+   <h2>Set up your vendor account</h2>
+   <p>Click below to continue. On the next page, click “Verify email and continue” to use this link.</p>
+   <p><a href="{{ .SiteURL }}/auth/confirm#token_hash={{ .TokenHash }}&amp;type=invite&amp;redirect_to={{ .RedirectTo | urlquery }}">Verify email and continue</a></p>
+   ```
+
+   The `/auth/confirm` page does not verify the token when it loads. The recipient must press its button, so email link scanners cannot consume an invite or resend token in advance. Disable email link tracking if your SMTP provider rewrites or removes URL fragments. Save the templates, then request a **new** invite or reset email; old messages still contain the old direct confirmation link. Confirm custom SMTP is enabled for vendor addresses, not only project team addresses. Admin-generated one-time setup links expire after 24 hours; generate a fresh link if one expires.
 
 Do not put encryption keys, service-role keys, session secrets or passwords in JSON or client-side code.
 

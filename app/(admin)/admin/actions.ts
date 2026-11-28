@@ -1019,10 +1019,12 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
     const existingVendor = vendors.find(v => String(v.email || '').trim().toLowerCase() === email);
     const vendorId = existingVendor?.vendor_id || await nextId('VEN', 4, 'vendor');
     let supabaseUid = String(request.supabase_uid || '');
+    let sendRecoverySetupEmail = Boolean(supabaseUid);
     const adminSupabase = createSupabaseAdminClient();
     if (!supabaseUid) {
         try {
             supabaseUid = await findSupabaseUserIdByEmail(email) || '';
+            sendRecoverySetupEmail = Boolean(supabaseUid);
         } catch (error) {
             console.error('Could not look up the vendor Auth user:', error instanceof Error ? error.message : error);
             return { success: false, error: 'Could not check the vendor login account. Try again later.' };
@@ -1041,6 +1043,18 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
                 return { success: false, error: 'Could not send the vendor setup email. The application is still saved; check Supabase Auth email delivery and try approval again.' };
             }
             supabaseUid = invitation.user.id;
+        }
+    }
+    if (sendRecoverySetupEmail) {
+        try {
+            const supabase = await createSupabaseServerClient();
+            const { error } = await supabase.auth.resetPasswordForEmail(email, {
+                redirectTo: getAuthCallbackUrl('/vendor/setup'),
+            });
+            if (error) throw error;
+        } catch (error) {
+            console.error('Could not send a fresh vendor setup email during approval:', error instanceof Error ? error.message : error);
+            return { success: false, error: 'Could not send a fresh vendor setup email. The application is still pending; try approval again.' };
         }
     }
 
@@ -1198,20 +1212,23 @@ export async function generateVendorWhatsAppSetupLinkAction(requestId: string) {
         return { success: false as const, error: 'Enter the exact application ID, for example VREQ0001.' };
 
     const request = await prisma.vendorRequest.findUnique({ where: { requestId: normalizedId } });
-    if (!request || request.status !== 'pending')
-        return { success: false as const, error: 'Only a pending vendor application can receive this setup link.' };
+    if (!request || !['pending', 'approved'].includes(request.status))
+        return { success: false as const, error: 'Only a pending or approved vendor application can receive this setup link.' };
     if (!validEmail(request.email))
         return { success: false as const, error: 'This application does not have a valid email address.' };
 
     try {
         const token = randomBytes(32).toString('base64url');
         const tokenHash = createHash('sha256').update(token).digest('hex');
-        const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
         const updated = await prisma.vendorRequest.updateMany({
-            where: { requestId: request.requestId, status: 'pending' },
-            data: { setupTokenHash: tokenHash, setupTokenExpiresAt: expiresAt, setupTokenUsedAt: null },
+            where: { requestId: request.requestId, status: request.status },
+            data: {
+                setupTokenHash: tokenHash,
+                setupTokenExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+                setupTokenUsedAt: null,
+            },
         });
-        if (updated.count !== 1) return { success: false as const, error: 'The application is no longer pending.' };
+        if (updated.count !== 1) return { success: false as const, error: 'The application is no longer eligible for this setup link.' };
 
         const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000');
         if (!siteUrl) throw new Error('NEXT_PUBLIC_SITE_URL is not configured.');
@@ -1225,16 +1242,61 @@ export async function generateVendorWhatsAppSetupLinkAction(requestId: string) {
     }
 }
 
+/** Record a vendor's request for an administrator-authorized WhatsApp setup link. */
+export async function requestVendorWhatsAppSetupLinkAction(requestIdInput: string, emailInput: string) {
+    const requestId = String(requestIdInput || '').trim().toUpperCase().replace(/-/g, '');
+    const email = String(emailInput || '').trim().toLowerCase();
+    if (!/^VREQ\d{4,}$/.test(requestId) || !validEmail(email)) {
+        return { success: false as const, error: 'Enter the application ID and email address used on the application.' };
+    }
+
+    const request = await prisma.vendorRequest.findUnique({ where: { requestId } });
+    if (!request || request.status !== 'pending' || request.email.trim().toLowerCase() !== email) {
+        return { success: false as const, error: 'We could not match those details to a pending application. Check the application ID and email.' };
+    }
+
+    const now = new Date();
+    const lastRequest = request.setupLinkRequestedAt ? new Date(request.setupLinkRequestedAt) : null;
+    const cooldownMs = 15 * 60 * 1000;
+    if (!lastRequest || Number.isNaN(lastRequest.getTime()) || now.getTime() - lastRequest.getTime() >= cooldownMs) {
+        await prisma.vendorRequest.update({ where: { requestId }, data: { setupLinkRequestedAt: now.toISOString() } });
+    }
+
+    let whatsappUrl: string | undefined;
+    try {
+        const settings = await readJson<{ admin_whatsapp?: string }>('site_settings.json', { admin_whatsapp: '' });
+        const adminWhatsApp = String(settings.admin_whatsapp || process.env.FUSSION_ADMIN_WHATSAPP || '').replace(/\D/g, '');
+        if (adminWhatsApp.length >= 10 && adminWhatsApp.length <= 15) {
+            const message = [
+                'Vendor account setup link request',
+                `Application: ${request.requestId}`,
+                `Business: ${request.businessName}`,
+                `Applicant: ${request.ownerName}`,
+                `Email: ${request.email}`,
+                `Vendor WhatsApp: ${request.whatsappNumber}`,
+                '',
+                'Please verify my application and, if eligible, generate the one-time WhatsApp setup link in the Admin dashboard. I could not use the setup email link.',
+            ].join('\n');
+            whatsappUrl = `https://wa.me/${adminWhatsApp}?text=${encodeURIComponent(message)}`;
+        }
+    } catch (error) {
+        console.error('Could not load admin WhatsApp settings for setup request:', error);
+    }
+    revalidatePath('/admin');
+    return { success: true as const, whatsappUrl };
+}
+
 const vendorSetupTokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 
 export async function getVendorWhatsAppSetupInfoAction(tokenInput: string) {
     const token = tokenInput.trim();
     if (!/^[A-Za-z0-9_-]{40,50}$/.test(token)) return { success: false as const };
+    const now = new Date().toISOString();
     const request = await prisma.vendorRequest.findFirst({ where: {
         setupTokenHash: vendorSetupTokenHash(token),
-        status: 'pending',
+        status: { in: ['pending', 'approved'] },
         setupTokenUsedAt: null,
-        setupTokenExpiresAt: { gt: new Date().toISOString() },
+        OR: [{ setupTokenExpiresAt: null }, { setupTokenExpiresAt: { gt: now } }],
     } });
     if (!request) return { success: false as const };
     return { success: true as const, email: request.email, ownerName: request.ownerName };
@@ -1249,21 +1311,30 @@ export async function completeVendorWhatsAppSetupAction(tokenInput: string, pass
     if (breachStatus === 'breached') return { success: false as const, error: 'This password appears in known data breaches. Choose a different password.' };
     if (breachStatus === 'unavailable') return { success: false as const, error: 'Could not check the password safely. Try again shortly; the link has not been used.' };
 
-    const now = new Date().toISOString();
     const hash = vendorSetupTokenHash(token);
+    const now = new Date().toISOString();
+    const activeToken = {
+        OR: [{ setupTokenExpiresAt: null }, { setupTokenExpiresAt: { gt: now } }],
+    };
     const request = await prisma.vendorRequest.findFirst({ where: {
         setupTokenHash: hash,
-        status: 'pending',
+        status: { in: ['pending', 'approved'] },
         setupTokenUsedAt: null,
-        setupTokenExpiresAt: { gt: now },
+        ...activeToken,
     } });
-    if (!request) return { success: false as const, error: 'This setup link has expired or was already used. Ask the administrator for a new one.' };
+    if (!request) return { success: false as const, error: 'This setup link was already used or replaced. Ask the administrator for a new one.' };
 
     const claimed = await prisma.vendorRequest.updateMany({
-        where: { requestId: request.requestId, setupTokenHash: hash, status: 'pending', setupTokenUsedAt: null, setupTokenExpiresAt: { gt: now } },
+        where: {
+            requestId: request.requestId,
+            setupTokenHash: hash,
+            status: { in: ['pending', 'approved'] },
+            setupTokenUsedAt: null,
+            ...activeToken,
+        },
         data: { setupTokenUsedAt: now },
     });
-    if (claimed.count !== 1) return { success: false as const, error: 'This setup link has expired or was already used. Ask the administrator for a new one.' };
+    if (claimed.count !== 1) return { success: false as const, error: 'This setup link was already used or replaced. Ask the administrator for a new one.' };
 
     try {
         const admin = createSupabaseAdminClient();
@@ -1272,8 +1343,11 @@ export async function completeVendorWhatsAppSetupAction(tokenInput: string, pass
             const { data, error: lookupError } = await admin.auth.admin.getUserById(userId);
             if (lookupError || !data.user || data.user.email?.toLowerCase() !== request.email.toLowerCase())
                 throw new Error('The application Auth account does not match its email address.');
-            if (data.user.app_metadata?.role)
-                throw new Error('This email already belongs to an active or privileged account. Use the regular password reset flow instead.');
+            const isApprovedVendor = request.status === 'approved' &&
+                data.user.app_metadata?.role === 'vendor' &&
+                data.user.app_metadata?.vendor_id === request.vendorId;
+            if (data.user.app_metadata?.role && !isApprovedVendor)
+                throw new Error('This email already belongs to an active or privileged account.');
             const { error } = await admin.auth.admin.updateUserById(userId, { password, email_confirm: true });
             if (error) throw error;
         } else {
@@ -1287,11 +1361,18 @@ export async function completeVendorWhatsAppSetupAction(tokenInput: string, pass
             userId = data.user.id;
         }
 
-        await prisma.vendorRequest.update({ where: { requestId: request.requestId }, data: { supabaseUid: userId } });
+        await prisma.vendorRequest.updateMany({
+            where: { requestId: request.requestId, setupTokenHash: hash, setupTokenUsedAt: now },
+            data: { supabaseUid: userId },
+        });
         return { success: true as const };
     } catch (error) {
         console.error('Could not complete one-time vendor setup:', error instanceof Error ? error.message : error);
-        return { success: false as const, error: 'Could not finish account setup. Ask the administrator to issue a fresh one-time link.' };
+        await prisma.vendorRequest.updateMany({
+            where: { requestId: request.requestId, setupTokenHash: hash, setupTokenUsedAt: now },
+            data: { setupTokenUsedAt: null },
+        }).catch(resetError => console.error('Could not release vendor setup link after failure:', resetError));
+        return { success: false as const, error: 'Could not finish account setup. This link is still available; try again or ask the administrator to resend it.' };
     }
 }
 
@@ -1350,10 +1431,16 @@ export async function deleteVendorAction(vendorId: string) {
 
     const supabase = createSupabaseAdminClient();
     let authUserId: string | undefined;
+    const normalizedVendorEmail = String(vendor.email || '').trim().toLowerCase();
     for (let page = 1; ; page++) {
         const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
         if (error) return { success: false, error: 'Could not verify the vendor login account.' };
-        const account = data.users.find(user => user.app_metadata?.role === 'vendor' && user.app_metadata?.vendor_id === vendorId);
+        const account = data.users.find(user =>
+            (user.app_metadata?.role === 'vendor' && user.app_metadata?.vendor_id === vendorId) ||
+            (user.email?.trim().toLowerCase() === normalizedVendorEmail &&
+                user.app_metadata?.role !== 'admin' &&
+                (!user.app_metadata?.vendor_id || user.app_metadata.vendor_id === vendorId))
+        );
         if (account) { authUserId = account.id; break; }
         if (data.users.length < 1000) break;
     }
@@ -1366,6 +1453,17 @@ export async function deleteVendorAction(vendorId: string) {
     try {
         await prisma.$transaction(async tx => {
             await tx.product.deleteMany({ where: { vendorId } });
+            // Approved applications are separate rows from the vendor profile. Remove those too,
+            // otherwise the former vendor can still appear in Supabase's vendor_requests table.
+            await tx.vendorRequest.deleteMany({
+                where: {
+                    OR: [
+                        { vendorId },
+                        ...(normalizedVendorEmail ? [{ email: { equals: normalizedVendorEmail, mode: 'insensitive' as const } }] : []),
+                        ...(authUserId ? [{ supabaseUid: authUserId }] : []),
+                    ],
+                },
+            });
             await tx.vendor.delete({ where: { vendorId } });
         });
     } catch (error) {
@@ -1666,6 +1764,35 @@ export async function getVendorsAction(): Promise<VendorAdminOverview[]> {
     });
 }
 export async function getMarketplaceStatsAction() { await requireAdmin(); const [products, vendors, orders, analytics] = await Promise.all([readJson<Product[]>('products.json', []), readJson<any[]>('vendors.json', []), readJson<any[]>('orders.json', []), readJson<any[]>('analytics.json', [])]); const sold = orders.filter(o => o.status === 'Sold'); return { vendors: vendors.length, activeVendors: vendors.filter(v => v.status === 'approved' || v.status === 'active').length, pendingVendors: (await readJson<any[]>('vendor_requests.json', [])).filter(v => v.status === 'pending').length, products: products.length, orders: orders.length, pendingOrders: orders.filter(o => ['Pending', 'Acknowledged', 'Processing', 'Completing'].includes(o.status)).length, completedSales: sold.length, revenue: sold.reduce((s, o) => s + o.total, 0), views: analytics.filter(a => a.type === 'view').length }; }
+
+export async function getAdminStorageUsageAction() {
+    await requireAdmin();
+    const rows = await prisma.$queryRaw<Array<{
+        database_size_bytes: bigint;
+        storage_size_bytes: bigint;
+        storage_objects: bigint;
+        product_image_size_bytes: bigint;
+        product_image_objects: bigint;
+    }>>`
+        SELECT
+          pg_database_size(current_database()) AS database_size_bytes,
+          COALESCE(SUM(CASE WHEN metadata->>'size' ~ '^[0-9]+$' THEN (metadata->>'size')::bigint ELSE 0 END), 0) AS storage_size_bytes,
+          COUNT(*) AS storage_objects,
+          COALESCE(SUM(CASE WHEN bucket_id = 'product-images' AND metadata->>'size' ~ '^[0-9]+$' THEN (metadata->>'size')::bigint ELSE 0 END), 0) AS product_image_size_bytes,
+          COUNT(*) FILTER (WHERE bucket_id = 'product-images') AS product_image_objects
+        FROM storage.objects
+    `;
+    const row = rows[0];
+    if (!row) throw new Error('Supabase usage information is unavailable.');
+    return {
+        databaseSizeBytes: Number(row.database_size_bytes),
+        storageSizeBytes: Number(row.storage_size_bytes),
+        storageObjects: Number(row.storage_objects),
+        productImageSizeBytes: Number(row.product_image_size_bytes),
+        productImageObjects: Number(row.product_image_objects),
+        checkedAt: new Date().toISOString(),
+    };
+}
 
 
 export async function getMusicTracksAction() {

@@ -172,6 +172,7 @@ export function VendorSetupLinkRecovery() {
 }
 
 export function PasswordResetCompleteForm({ role = 'admin', email = '', linkError = '', recoveryHref }: { role?: 'admin' | 'vendor'; email?: string; linkError?: string; recoveryHref?: string }) {
+    const router = useRouter();
     const [password, setPassword] = useState('');
     const [confirmation, setConfirmation] = useState('');
     const [message, setMessage] = useState('');
@@ -194,8 +195,14 @@ export function PasswordResetCompleteForm({ role = 'admin', email = '', linkErro
                 return;
             }
             setMessage(role === 'vendor'
-                ? 'Your password is set. Use the application email shown below to sign in after your vendor application is approved.'
+                ? 'Your password is set. Sign in with the application email shown below. Vendor dashboard access requires an approved, active account.'
                 : 'Your password has been changed. Sign in with your new password.');
+            if (role === 'vendor') {
+                window.setTimeout(() => {
+                    router.replace('/vendor/login');
+                    router.refresh();
+                }, 1500);
+            }
         }
         catch {
             setError('Could not reset your password. Request a new reset link.');
@@ -209,7 +216,7 @@ export function PasswordResetCompleteForm({ role = 'admin', email = '', linkErro
       role={role}
       eyebrow={role === 'vendor' ? 'Seller account setup' : 'Secure account recovery'}
       headline={role === 'vendor' ? 'Set up your seller account.' : 'Choose a new password.'}
-      description={role === 'vendor' ? 'Choose a secure password for the email address that applied. Admin approval is required before vendor dashboard access is enabled.' : 'This secure link can only be used once. If it has expired, request a new one.'}
+      description={role === 'vendor' ? 'Choose a secure password for the email address on your application. After setup, sign in with that email; dashboard access requires an approved, active vendor account.' : 'This secure link can only be used once. If it has expired, request a new one.'}
     >
       <form onSubmit={submit}>
         <p className="text-sm font-bold text-violet-700">Set a new password</p>

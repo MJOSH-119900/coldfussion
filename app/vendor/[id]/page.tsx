@@ -4,6 +4,7 @@ import { Product } from '../../(public)/components/types/store';
 import ProductCard from '../../(public)/components/ProductCard';
 import { getBrandSettings } from '../../../lib/branding';
 import { isVendorSubscriptionActive } from '../../../lib/vendor-onboarding';
+import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
 
 export default async function VendorStorefront({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
@@ -16,7 +17,8 @@ export default async function VendorStorefront({ params }: { params: Promise<{ i
     if (!vendor) notFound();
     const own = products.filter(product => product.vendor_id === id && (product.available_quantity ?? 0) > 0);
 
-    return <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+    return <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
+      <BackToStorefrontLink className="mb-6"/>
       <div className="rounded-3xl bg-slate-950 p-7 text-white sm:p-10">
         {brand.logo && <img src={brand.logo} alt="" className="mb-3 h-12 max-w-40 rounded bg-white object-contain p-1"/>}
         <p className="text-xs font-bold uppercase tracking-[.2em] text-violet-300">{brand.companyName} seller</p>

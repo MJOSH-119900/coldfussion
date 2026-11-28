@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCart } from '../(public)/components/CartProvider';
 import QuantityStepper from '../(public)/components/QuantityStepper';
 import { useToast } from '../components/ToastProvider';
+import { BackToStorefrontLink, ContinueShoppingLink } from '../(public)/components/StorefrontLinks';
 
 export default function CartPage() {
     const { cart, cartTotal, increment, decrement, removeFromCart, isReady } = useCart();
@@ -20,13 +21,13 @@ export default function CartPage() {
     }
 
     if (!cart.length) {
-        return <main className="mx-auto max-w-5xl px-4 py-20 text-center"><h1 className="text-3xl font-black">Your cart is empty</h1><Link href="/" className="mt-5 inline-block rounded-xl bg-slate-950 px-5 py-3 font-bold text-white">Continue shopping</Link></main>;
+        return <main className="mx-auto max-w-5xl px-4 py-8 sm:py-12"><BackToStorefrontLink/><section className="mx-auto mt-8 max-w-xl rounded-3xl border border-slate-200 bg-white px-6 py-14 text-center shadow-sm sm:px-10"><div aria-hidden="true" className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-violet-50 text-violet-700"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-8 w-8"><path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 7H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></div><p className="mt-5 text-xs font-bold uppercase tracking-[.2em] text-violet-600">Your shopping bag</p><h1 className="mt-2 text-3xl font-black text-slate-950">Your cart is empty</h1><p className="mt-3 text-sm leading-6 text-slate-500">Browse the store and add items you would like to ask sellers about.</p><ContinueShoppingLink className="mt-6"/></section></main>;
     }
 
     return <main className="mx-auto max-w-5xl px-4 py-10">
       <div className="flex items-end justify-between gap-4">
         <div><p className="text-xs font-bold uppercase tracking-[.2em] text-violet-600">Your cart</p><h1 className="mt-1 text-3xl font-black">Review your items</h1></div>
-        <Link href="/" className="text-sm font-semibold text-violet-700">Continue shopping</Link>
+        <BackToStorefrontLink label="Keep browsing" className="hidden sm:inline-flex"/>
       </div>
       <div className="mt-8 space-y-3">
         {cart.map(item => {
@@ -59,9 +60,12 @@ export default function CartPage() {
           </article>;
         })}
       </div>
-      <div className="mt-6 flex flex-col items-end gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mt-6 flex flex-col items-stretch gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <ContinueShoppingLink className="order-2 sm:order-1"/>
+        <div className="order-1 flex flex-col gap-3 sm:order-2 sm:items-end">
         <div className="text-xl font-black">Total: ₦{cartTotal.toLocaleString()}</div>
         <Link href="/checkout" className="rounded-xl bg-slate-950 px-6 py-3 font-bold text-white transition hover:bg-violet-700">Proceed to checkout</Link>
+        </div>
       </div>
     </main>;
 }

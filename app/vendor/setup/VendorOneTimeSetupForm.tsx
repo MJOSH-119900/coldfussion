@@ -1,12 +1,14 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import PasswordInput from '../../components/PasswordInput';
 import { useBranding } from '../../(public)/components/BrandingProvider';
 import { completeVendorWhatsAppSetupAction } from '../../(admin)/admin/actions';
 
 export default function VendorOneTimeSetupForm({ token, email, ownerName }: { token: string; email: string; ownerName: string }) {
     const { brand } = useBranding();
+    const router = useRouter();
     const [password, setPassword] = useState('');
     const [confirmation, setConfirmation] = useState('');
     const [error, setError] = useState('');
@@ -24,6 +26,10 @@ export default function VendorOneTimeSetupForm({ token, email, ownerName }: { to
                 return;
             }
             setSuccess(true);
+            window.setTimeout(() => {
+                router.replace('/vendor/login');
+                router.refresh();
+            }, 1500);
         } catch (submitError) {
             setError(submitError instanceof Error ? submitError.message : 'Could not complete account setup.');
         } finally {

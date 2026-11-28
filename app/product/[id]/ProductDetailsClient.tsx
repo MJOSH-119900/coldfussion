@@ -11,6 +11,7 @@ import { useToast } from '../../components/ToastProvider';
 import { recordEngagement } from '../../../lib/marketplace';
 import { useBranding } from '../../(public)/components/BrandingProvider';
 import { normalizeProductMainCategory } from '../../../lib/product-categories';
+import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
 export default function ProductDetailsClient({ product, related, feedback }: {
     product: Product;
     related: Product[];
@@ -62,7 +63,7 @@ export default function ProductDetailsClient({ product, related, feedback }: {
         window.open(`https://wa.me/${number}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
     };
     return (<main className="mx-auto max-w-6xl px-4 py-8 sm:py-12">
-      <Link href="/" className="mb-7 inline-flex text-sm font-semibold text-slate-500 hover:text-violet-700">← Back to {brand.companyName}</Link>
+      <BackToStorefrontLink className="mb-7"/>
       <div className="grid gap-10 md:grid-cols-2">
         <div>
           <div className="overflow-hidden rounded-3xl bg-slate-100">

@@ -12,18 +12,22 @@ export default function CustomerInboxManager({ onInboxCountChange }: { onInboxCo
     const [content, setContent] = useState<CustomerContent>({ inquiries: [], feedback: [] });
     const [tab, setTab] = useState<'enquiries' | 'feedback'>('enquiries');
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [isPending, startTransition] = useTransition();
     const { notify, confirm } = useToast();
     const newInquiries = content.inquiries.filter(item => item.status === 'new').length;
     const pendingFeedback = content.feedback.filter(item => item.status === 'pending').length;
 
     const reload = useCallback(async () => {
+        setLoadError('');
         try {
             const result = await getAdminCustomerContentAction();
             setContent(result);
             onInboxCountChange(result.inquiries.filter(item => item.status === 'new').length + result.feedback.filter(item => item.status === 'pending').length);
         } catch (error) {
-            notify('error', error instanceof Error ? error.message : 'Could not load the customer inbox.', 'Inbox unavailable');
+            const message = error instanceof Error ? error.message : 'Could not load the customer inbox.';
+            setLoadError(message);
+            notify('error', message, 'Inbox unavailable');
         } finally {
             setLoading(false);
         }
@@ -37,8 +41,11 @@ export default function CustomerInboxManager({ onInboxCountChange }: { onInboxCo
             setContent(result);
             onInboxCountChange(result.inquiries.filter(item => item.status === 'new').length + result.feedback.filter(item => item.status === 'pending').length);
         }).catch(error => {
-            if (active)
-                notify('error', error instanceof Error ? error.message : 'Could not load the customer inbox.', 'Inbox unavailable');
+            if (active) {
+                const message = error instanceof Error ? error.message : 'Could not load the customer inbox.';
+                setLoadError(message);
+                notify('error', message, 'Inbox unavailable');
+            }
         }).finally(() => {
             if (active)
                 setLoading(false);
@@ -104,7 +111,7 @@ export default function CustomerInboxManager({ onInboxCountChange }: { onInboxCo
                     <button type="button" onClick={() => setTab('feedback')} className={`rounded-xl px-4 py-2 text-sm font-bold transition ${tab === 'feedback' ? 'bg-slate-950 text-white' : 'bg-slate-100 text-slate-600 hover:bg-violet-50'}`}>Product feedback {pendingFeedback > 0 && <span className="ml-1 rounded-full bg-amber-500 px-2 py-0.5 text-xs text-white">{pendingFeedback}</span>}</button>
                 </div>
 
-                {loading ? <p className="py-10 text-center text-sm text-slate-500">Loading customer messages…</p> : tab === 'enquiries' ? <div className="mt-4 space-y-3">
+                {loading ? <p role="status" className="py-10 text-center text-sm text-slate-500">Loading customer messages…</p> : loadError ? <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p>Could not load the customer inbox: {loadError}</p><button type="button" onClick={() => { setLoading(true); void reload(); }} className="mt-3 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold">Try again</button></div> : tab === 'enquiries' ? <div className="mt-4 space-y-3">
                     {content.inquiries.map(item => <article key={item.id} className={`rounded-2xl border p-4 ${item.status === 'new' ? 'border-violet-200 bg-violet-50/50' : 'border-slate-200 bg-white'}`}>
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div><div className="flex flex-wrap items-center gap-2"><h3 className="font-black text-slate-900">{item.category.replace('_', ' ')}</h3>{item.status === 'new' && <span className="rounded-full bg-rose-100 px-2.5 py-1 text-[10px] font-bold uppercase text-rose-700">New</span>}</div><p className="mt-1 text-xs text-slate-500">Received {item.created_at.slice(0, 16).replace('T', ' ')} UTC</p></div>

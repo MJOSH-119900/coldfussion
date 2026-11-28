@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { loginAction } from './actions';
 import { useToast } from '../../components/ToastProvider';
 import { useBranding } from '../../(public)/components/BrandingProvider';
+import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
 import PasswordInput from '../../components/PasswordInput';
 
 export default function VendorLogin() {
@@ -34,6 +35,11 @@ export default function VendorLogin() {
             router.refresh();
         }
         catch (err) {
+            if (err instanceof Error && /Server Action .* was not found on the server/i.test(err.message)) {
+                notify('info', 'This sign-in page was updated. It is refreshing now; please enter your details again.', 'Refreshing sign-in');
+                window.location.replace(`/vendor/login?refresh=${Date.now()}`);
+                return;
+            }
             const message = err instanceof Error ? err.message : 'Could not sign in.';
             setError(message);
             notify('error', message, 'Vendor sign in');
@@ -58,7 +64,7 @@ export default function VendorLogin() {
             <h1 className="mt-3 max-w-sm text-3xl font-black leading-tight sm:text-4xl">Ready for your next sale?</h1>
             <p className="mt-4 max-w-sm text-sm leading-6 text-emerald-50/85">Sign in to manage your products, orders, and seller dashboard.</p>
           </div>
-          <Link href="/" className="relative mt-8 w-fit text-sm font-semibold text-white/80 transition hover:text-white">← Back to store</Link>
+          <BackToStorefrontLink className="relative mt-8"/>
         </section>
 
         <section className="flex items-center p-7 sm:p-10 md:p-12">

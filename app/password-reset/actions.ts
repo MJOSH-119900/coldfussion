@@ -45,9 +45,10 @@ export async function completePasswordResetAction(password: string) {
     const { error: signOutError } = await supabase.auth.signOut({ scope: 'global' });
     if (signOutError) {
         console.error('Supabase global sign-out after password reset failed:', signOutError.message);
-        return { success: false, error: 'Password changed, but other sessions could not be revoked. Contact the administrator.' };
     }
 
+    // Updating the password completes setup. A revocation failure must not make the
+    // consumed email link look like setup failed; the vendor can sign in with it now.
     return { success: true };
 }
 
