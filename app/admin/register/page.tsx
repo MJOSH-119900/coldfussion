@@ -79,6 +79,7 @@ export default function AdminRegisterPage() {
                 <div className="mt-3 text-sm font-semibold">
                     <label htmlFor="admin-register-password">Password</label>
                     <PasswordInput id="admin-register-password" required minLength={12} name="password" autoComplete="new-password" wrapperClassName="mt-1" className="w-full rounded-xl border px-3 py-3" toggleClassName="text-slate-700 hover:text-slate-950 focus:ring-slate-300" />
+                    <p className="mt-1 text-xs font-normal text-slate-500">Use at least 12 characters, including a lowercase letter, uppercase letter, number, and symbol.</p>
                 </div>
                 <div className="mt-3 text-sm font-semibold">
                     <label htmlFor="admin-register-password-confirm">Confirm password</label>

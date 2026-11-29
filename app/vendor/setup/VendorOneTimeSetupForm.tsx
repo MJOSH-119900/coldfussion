@@ -49,7 +49,8 @@ export default function VendorOneTimeSetupForm({ token, email, ownerName }: { to
           </label>
           <div className="text-sm font-bold text-slate-700">
             <label htmlFor="vendor-onetime-password">Password</label>
-            <PasswordInput id="vendor-onetime-password" required minLength={12} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 12 characters" wrapperClassName="mt-2" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-slate-950 outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-100" toggleClassName="text-emerald-700 hover:text-emerald-900 focus:ring-emerald-300"/>
+            <PasswordInput id="vendor-onetime-password" required minLength={12} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="12+ characters with upper/lowercase, number, symbol" wrapperClassName="mt-2" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-slate-950 outline-none focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-100" toggleClassName="text-emerald-700 hover:text-emerald-900 focus:ring-emerald-300"/>
+            <p className="mt-1 text-xs font-normal text-slate-500">Use at least 12 characters, including a lowercase letter, uppercase letter, number, and symbol.</p>
           </div>
           <div className="text-sm font-bold text-slate-700">
             <label htmlFor="vendor-onetime-password-confirm">Confirm password</label>

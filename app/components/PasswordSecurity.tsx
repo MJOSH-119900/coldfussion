@@ -221,10 +221,10 @@ export function PasswordResetCompleteForm({ role = 'admin', email = '', linkErro
       <form onSubmit={submit}>
         <p className="text-sm font-bold text-violet-700">Set a new password</p>
         <h2 className="mt-2 text-3xl font-black tracking-tight text-slate-950">Secure your account</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-500">Choose a strong password with at least 12 characters.</p>
+        <p className="mt-2 text-sm leading-6 text-slate-500">Use at least 12 characters, including a lowercase letter, uppercase letter, number, and symbol.</p>
         <div className="mt-8 text-sm font-bold text-slate-700">
           <label htmlFor="reset-new-password">New password</label>
-          <PasswordInput id="reset-new-password" required minLength={12} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 12 characters" wrapperClassName="mt-2" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-100" toggleClassName="text-violet-700 hover:text-violet-900 focus:ring-violet-300" />
+          <PasswordInput id="reset-new-password" required minLength={12} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="12+ characters with upper/lowercase, number, symbol" wrapperClassName="mt-2" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-100" toggleClassName="text-violet-700 hover:text-violet-900 focus:ring-violet-300" />
         </div>
         <div className="mt-5 text-sm font-bold text-slate-700">
           <label htmlFor="reset-new-password-confirm">Confirm new password</label>

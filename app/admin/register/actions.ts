@@ -1,6 +1,7 @@
 'use server';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { checkPasswordAgainstBreaches } from '../../../lib/password-security';
+import { getPasswordPolicyError } from '../../../lib/password-policy';
 import { hasRegisteredAdmin } from '../../../lib/auth';
 import { prisma } from '../../../server/db';
 import { Prisma } from '../../../generated/prisma/client';
@@ -61,8 +62,9 @@ export async function registerAdminAction(data: FormData) {
         return { success: false, error: 'Username must be 3–32 characters and use letters, numbers, dots, underscores or hyphens.' };
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryEmail))
         return { success: false, error: 'Enter a valid admin recovery email address.' };
-    if (password.length < 12)
-        return { success: false, error: 'Use an admin password of at least 12 characters.' };
+    const passwordError = getPasswordPolicyError(password);
+    if (passwordError)
+        return { success: false, error: passwordError };
     if (password !== confirmation)
         return { success: false, error: 'Passwords do not match.' };
     const breachStatus = await checkPasswordAgainstBreaches(password);

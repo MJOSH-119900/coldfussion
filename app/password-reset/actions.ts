@@ -2,6 +2,7 @@
 import { checkPasswordAgainstBreaches } from '../../lib/password-security';
 import { getSession } from '../../lib/auth';
 import { createSupabaseServerClient, getAuthCallbackUrl } from '../../server/supabase';
+import { getPasswordPolicyError } from '../../lib/password-policy';
 
 export async function requestPasswordResetAction(email: string, role: 'admin' | 'vendor') {
     if (role !== 'admin' && role !== 'vendor')
@@ -23,8 +24,9 @@ export async function requestPasswordResetAction(email: string, role: 'admin' | 
 }
 
 export async function completePasswordResetAction(password: string) {
-    if (password.length < 12)
-        return { success: false, error: 'Use a password of at least 12 characters.' };
+    const passwordError = getPasswordPolicyError(password);
+    if (passwordError)
+        return { success: false, error: passwordError };
     const breachStatus = await checkPasswordAgainstBreaches(password);
     if (breachStatus === 'breached')
         return { success: false, error: 'This password appears in known data breaches. Choose a different password.' };
@@ -56,8 +58,9 @@ export async function changePasswordAction(currentPassword: string, newPassword:
     const session = await getSession();
     if (!session)
         return { success: false, error: 'Your session has expired. Sign in again.' };
-    if (newPassword.length < 12)
-        return { success: false, error: 'Use a password of at least 12 characters.' };
+    const passwordError = getPasswordPolicyError(newPassword);
+    if (passwordError)
+        return { success: false, error: passwordError };
     if (newPassword === currentPassword)
         return { success: false, error: 'Choose a password different from your current password.' };
 

@@ -22,6 +22,7 @@ import { authorizeVendorProductSubmission, matchesApprovedProductRequest } from 
 import { DEFAULT_VENDOR_ONBOARDING_SETTINGS, isVendorAccessActive, normalizeVendorOnboardingSettings, type VendorOnboardingSettings } from '../../../lib/vendor-onboarding';
 import { validateVendorDocumentFile } from '../../../lib/vendor-document-validation';
 import { checkPasswordAgainstBreaches } from '../../../lib/password-security';
+import { getPasswordPolicyError } from '../../../lib/password-policy';
 const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 class ProductActionError extends Error {}
@@ -1305,7 +1306,8 @@ export async function getVendorWhatsAppSetupInfoAction(tokenInput: string) {
 export async function completeVendorWhatsAppSetupAction(tokenInput: string, password: string, confirmation: string) {
     const token = tokenInput.trim();
     if (!/^[A-Za-z0-9_-]{40,50}$/.test(token)) return { success: false as const, error: 'This setup link is invalid or expired. Ask the administrator for a new one.' };
-    if (password.length < 12) return { success: false as const, error: 'Use a password of at least 12 characters.' };
+    const passwordError = getPasswordPolicyError(password);
+    if (passwordError) return { success: false as const, error: passwordError };
     if (password !== confirmation) return { success: false as const, error: 'Passwords do not match.' };
     const breachStatus = await checkPasswordAgainstBreaches(password);
     if (breachStatus === 'breached') return { success: false as const, error: 'This password appears in known data breaches. Choose a different password.' };
