@@ -193,7 +193,12 @@ export default function Storefront({ products, initialFeedProducts = products, b
     const handleSearch = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setFiltersOpen(false);
-        moveToResults();
+        const term = query.trim();
+        if (!term) {
+            moveToResults();
+            return;
+        }
+        window.location.assign(`/search?q=${encodeURIComponent(term)}`);
     };
     const handleCategoryChange = (value: string) => {
         setCategory(value);
@@ -245,6 +250,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
         <div className="mx-auto flex max-w-7xl flex-col gap-2 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 gap-2">
             <label className="relative min-w-0 flex-1"><span className="sr-only">Search the store</span><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search products, brands, sellers…" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm outline-none focus:border-violet-500 focus:bg-white"/></label>
+            <button type="submit" className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-slate-950 px-4 text-sm font-bold text-white shadow-sm hover:bg-violet-700"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><circle cx="11" cy="11" r="7"/><path strokeLinecap="round" d="m16 16 4 4"/></svg><span className="hidden sm:inline">Search</span></button>
             <button type="button" aria-expanded={filtersOpen} aria-controls="storefront-filter-controls" onClick={() => setFiltersOpen(open => !open)} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 shadow-sm hover:border-violet-300 hover:text-violet-700 sm:hidden">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4"/></svg>
               Filters{activeFilterCount > 0 ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-100 px-1 text-[10px] text-violet-800">{activeFilterCount}</span> : null}
