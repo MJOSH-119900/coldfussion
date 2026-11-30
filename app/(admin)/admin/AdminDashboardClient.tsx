@@ -7,7 +7,6 @@ import {
     approveVendorRequestAction,
     deleteProductAction,
     getMarketplaceStatsAction,
-    getAdminWhatsAppAction,
     getBannerSettingsAction,
     getAdminCustomerContentCountAction,
     getMusicTracksAction,
@@ -19,9 +18,7 @@ import {
     deleteVendorAction,
     revokeVendorProductAction,
     rejectVendorRequestAction,
-    saveAdminWhatsAppAction,
     getVendorApplicationSettingsAction,
-    saveVendorApplicationSettingsAction,
     updateVendorStatusAction,
     getSubAdminsAction,
     inviteSubAdminAction,
@@ -35,18 +32,15 @@ import { logoutAction } from '../../actions/auth';
 import { useRouter } from 'next/navigation';
 import { useToast } from '../../components/ToastProvider';
 import { getAdminOrdersAction } from '../../../lib/marketplace';
-import MusicManager from './components/MusicManager';
-import BannerManager from './components/BannerManager';
-import BrandManager from './components/BrandManager';
-import AboutManager from './components/AboutManager';
 import CustomerInboxManager from './components/CustomerInboxManager';
-import UpgradeAnnouncementManager from './components/UpgradeAnnouncementManager';
 import BackupManager from './components/BackupManager';
 import AdminStorageUsageManager from './components/AdminStorageUsageManager';
 import AccountPasswordSecurity from '../../components/PasswordSecurity';
 import { useBranding } from '../../(public)/components/BrandingProvider';
 import VendorProductRequestsManager from './components/VendorProductRequestsManager';
 import VendorUpgradeRequestsManager from './components/VendorUpgradeRequestsManager';
+import AccountRecoveryManager from './components/AccountRecoveryManager';
+import AdminSettingsSection from './components/AdminSettingsSection';
 import { getProductSubcategories, isValidProductCategoryPair, normalizeSelectedProductSubcategory, OTHER_SUBCATEGORY_PREFIX, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
 import { DEFAULT_VENDOR_ONBOARDING_SETTINGS, type VendorOnboardingSettings } from '../../../lib/vendor-onboarding';
 
@@ -55,9 +49,8 @@ const navGroups = [
     { label: 'Dashboard', items: ['Overview'] },
     { label: 'Store management', items: ['Vendors', 'Vendor Add-ons', 'Products', 'Vendor Product Requests', 'Orders', 'Giveaways'] },
     { label: 'Insights', items: ['Analytics', 'Reports'] },
-    { label: 'Storefront', items: ['Banners', 'Branding', 'About', 'Music', 'Upgrade notice'] },
     { label: 'Customer care', items: ['Inbox'] },
-    { label: 'Administration', items: ['Backups', 'Storage usage', 'Security', 'Sub-admins'] },
+    { label: 'Administration', items: ['Settings', 'Backups', 'Storage usage', 'Security', 'Sub-admins'] },
 ];
 const PAGE_SIZE = 8;
 export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
@@ -311,6 +304,7 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
             {section === 'Overview' && (productsLoading ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Loading dashboard metrics…</p> : dashboardDataError ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">Dashboard metrics could not be loaded. Use Retry dashboard data above.</p> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Stat title="Products" value={filteredProducts.length}/><Stat title="Available units" value={totalAvailable}/><Stat title="Giveaways" value={giveawayCount}/><Stat title="Completed sales" value={marketplace?.completedSales || 0}/><Stat title="Revenue" value={marketplace?.revenue || 0}/></div>)}
 
             {section === 'Vendors' && <VendorSection />}
+            {section === 'Settings' && <AdminSettingsSection brand={brand} banners={bannerSettings} about={ownerAbout} music={musicTracks} productsLoading={productsLoading}/>}
             {section === 'Vendor Add-ons' && <VendorUpgradeRequestsManager />}
             {section === 'Vendor Product Requests' && <VendorProductRequestsManager />}
             {section === 'Orders' && <OrdersSection />}
@@ -319,23 +313,13 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
 
             {section === 'Giveaways' && <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><h2 className="font-black text-emerald-900">Giveaway announcements</h2><p className="mt-1 text-sm text-emerald-800">Manage giveaway listings from the product editor. Shoppers see clickable announcements and a limited-time giveaway pop-up.</p><div className="mt-4 grid gap-3">{productsLoading ? <p role="status" className="text-sm text-emerald-700">Loading product data…</p> : dashboardDataError ? <p role="alert" className="text-sm text-rose-700">Giveaway data could not be loaded. Use Retry dashboard data above.</p> : <>{filteredProducts.filter(p => p.giveaway).map(p => <article key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 ring-1 ring-emerald-200"><div><p className="font-bold">{p.title}</p><p className="mt-1 text-sm text-slate-600">{p.giveaway_announcement || 'Giveaway item announced.'}</p></div><div className="flex gap-2"><Link href={`/product/${p.id}`} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:border-violet-400">View product</Link><button type="button" onClick={() => { setSection('Products'); setEditingProduct(p); }} className="rounded-lg bg-slate-950 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700">Edit</button></div></article>)}{!giveawayCount && <p className="text-sm text-emerald-700">No giveaway items announced yet.</p>}</>}</div></div>}
 
-            {section === 'Music' && (productsLoading ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Loading music tracks…</p> : dashboardDataError ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">Music data could not be loaded. Use Retry dashboard data above.</p> : <MusicManager initialTracks={musicTracks} />)}
-
-            {section === 'Upgrade notice' && <UpgradeAnnouncementManager />}
-
             {section === 'Backups' && <BackupManager />}
             {section === 'Storage usage' && <AdminStorageUsageManager />}
 
-            {section === 'Banners' && (productsLoading ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Loading storefront banners…</p> : dashboardDataError ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">Banner data could not be loaded. Use Retry dashboard data above.</p> : <BannerManager initialSettings={bannerSettings} />)}
-
-            {section === 'Branding' && <BrandManager initialBrand={brand} />}
-
-            {section === 'About' && (productsLoading ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">Loading About profile…</p> : dashboardDataError ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">About data could not be loaded. Use Retry dashboard data above.</p> : ownerAbout ? <AboutManager initialProfile={ownerAbout} /> : <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">About profile is not available.</p>)}
-
             {section === 'Inbox' && <CustomerInboxManager onInboxCountChange={setInboxCount} />}
 
-            {section === 'Security' && <AccountPasswordSecurity role="admin" />}
-            {section === 'Sub-admins' && isSuperAdmin && <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="text-xl font-black">Sub-admin accounts</h2><p className="mt-1 text-sm text-slate-600">Create a sub-admin account by email. They receive a link to set a password, then sign in at the admin login to use the admin dashboard. The original setup-token account remains the super admin.</p><form className="mt-5 flex flex-wrap gap-2" onSubmit={async event => { event.preventDefault(); setSubAdminBusy(true); const result = await inviteSubAdminAction(subAdminEmail); setSubAdminBusy(false); setSubAdminMessage(result.success ? 'Sub-admin account created. An account setup link has been sent by email.' : result.error || 'Could not create sub-admin.'); if (result.success) { setSubAdminEmail(''); void reloadSubAdmins().catch(() => undefined); } }}><input type="email" required value={subAdminEmail} onChange={event => setSubAdminEmail(event.target.value)} placeholder="subadmin@example.com" className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3"/><button disabled={subAdminBusy} className="rounded-xl bg-slate-950 px-5 py-3 font-bold text-white disabled:opacity-50">{subAdminBusy ? 'Sending…' : 'Invite sub-admin'}</button></form>{subAdminMessage && <p role="status" className="mt-3 text-sm text-slate-700">{subAdminMessage}</p>}<div className="mt-5 divide-y divide-slate-100">{subAdminsLoading ? <p role="status" className="py-4 text-sm text-slate-500">Loading sub-admin accounts…</p> : subAdminsLoadError ? <div role="alert" className="py-4 text-sm text-rose-700"><p>Could not load sub-admin accounts: {subAdminsLoadError}</p><button type="button" onClick={() => { setSubAdminsLoading(true); void reloadSubAdmins().catch(() => undefined); }} className="mt-2 rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold">Try again</button></div> : subAdmins.map(user => <article key={user.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="font-bold">{user.email}</p><p className="text-xs text-slate-500">Sub-admin</p></div><div className="flex gap-2"><button type="button" onClick={async () => { const result = await revokeSubAdminAction(user.id); setSubAdminMessage(result.success ? 'Sub-admin access revoked.' : result.error || 'Could not revoke access.'); if (result.success) void reloadSubAdmins().catch(() => undefined); }} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold text-amber-800">Revoke</button><button type="button" onClick={async () => { if (!window.confirm(`Permanently delete ${user.email}?`)) return; const result = await deleteSubAdminAction(user.id); setSubAdminMessage(result.success ? 'Sub-admin deleted.' : result.error || 'Could not delete account.'); if (result.success) void reloadSubAdmins().catch(() => undefined); }} className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold text-rose-800">Delete</button></div></article>)}{!subAdminsLoading && !subAdminsLoadError && !subAdmins.length && <p className="py-4 text-sm text-slate-500">No active sub-admins.</p>}</div></section>}
+            {section === 'Security' && <><AccountPasswordSecurity role="admin"/><AccountRecoveryManager/></>}
+            {section === 'Sub-admins' && isSuperAdmin && <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="text-xl font-black">Sub-admin accounts</h2><p className="mt-1 text-sm text-slate-600">Create a sub-admin account by email. They receive a link to set a password, then sign in at the admin login to use the admin dashboard. The original setup-token account remains the super admin.</p><form className="mt-5 flex flex-wrap gap-2" onSubmit={async event => { event.preventDefault(); setSubAdminBusy(true); const result = await inviteSubAdminAction(subAdminEmail); setSubAdminBusy(false); setSubAdminMessage(result.success ? 'Sub-admin account created. An account setup link has been sent by email.' : result.error || 'Could not create sub-admin.'); if (result.success) { setSubAdminEmail(''); void reloadSubAdmins().catch(() => undefined); } }}><input type="email" required value={subAdminEmail} onChange={event => setSubAdminEmail(event.target.value)} placeholder="subadmin@example.com" className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3"/><button disabled={subAdminBusy} className="rounded-xl bg-slate-950 px-5 py-3 font-bold text-white disabled:opacity-50">{subAdminBusy ? 'Sending…' : 'Invite sub-admin'}</button></form>{subAdminMessage && <p role="status" className="mt-3 text-sm text-slate-700">{subAdminMessage}</p>}<div className="mt-5 divide-y divide-slate-100">{subAdminsLoading ? <p role="status" className="py-4 text-sm text-slate-500">Loading sub-admin accounts…</p> : subAdminsLoadError ? <div role="alert" className="py-4 text-sm text-rose-700"><p>Could not load sub-admin accounts: {subAdminsLoadError}</p><button type="button" onClick={() => { setSubAdminsLoading(true); void reloadSubAdmins().catch(() => undefined); }} className="mt-2 rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold">Try again</button></div> : subAdmins.map(user => <article key={user.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="font-bold">{user.email}</p><p className="text-xs text-slate-500">Sub-admin</p></div><div className="flex gap-2"><button type="button" onClick={async () => { const result = await revokeSubAdminAction(user.id); setSubAdminMessage(result.success ? 'Sub-admin access revoked.' : result.error || 'Could not revoke access.'); if (result.success) void reloadSubAdmins().catch(() => undefined); }} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold text-amber-800">Revoke</button><button type="button" onClick={async () => { const accepted = await confirm({ title: 'Delete sub-admin?', message: `Permanently delete ${user.email}?`, confirmText: 'Delete account', danger: true }); if (!accepted) return; const result = await deleteSubAdminAction(user.id); setSubAdminMessage(result.success ? 'Sub-admin deleted.' : result.error || 'Could not delete account.'); if (result.success) void reloadSubAdmins().catch(() => undefined); }} className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold text-rose-800">Delete</button></div></article>)}{!subAdminsLoading && !subAdminsLoadError && !subAdmins.length && <p className="py-4 text-sm text-slate-500">No active sub-admins.</p>}</div></section>}
 
             {section === 'Products' && <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
               <section className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -410,7 +394,7 @@ type VendorApplicationSummary = {
 
 function VendorSection() {
     const { brand } = useBranding();
-    const { notify } = useToast();
+    const { notify, confirm, prompt } = useToast();
     const [requests, setRequests] = useState<VendorApplicationSummary[]>([]);
     const [vendors, setVendors] = useState<VendorAdminOverview[]>([]);
     const [listLoading, setListLoading] = useState(true);
@@ -422,12 +406,7 @@ function VendorSection() {
     const [approvalSubcategory, setApprovalSubcategory] = useState('');
     const [approvalCustomSubcategory, setApprovalCustomSubcategory] = useState('');
     const [approvalBrand, setApprovalBrand] = useState('');
-    const [adminWhatsApp, setAdminWhatsApp] = useState('');
-    const [savingWhatsApp, setSavingWhatsApp] = useState(false);
-    const [whatsAppMessage, setWhatsAppMessage] = useState('');
     const [onboardingSettings, setOnboardingSettings] = useState<VendorOnboardingSettings>(DEFAULT_VENDOR_ONBOARDING_SETTINGS);
-    const [savingOnboardingSettings, setSavingOnboardingSettings] = useState(false);
-    const [onboardingSettingsMessage, setOnboardingSettingsMessage] = useState('');
     const [approvalAccessDays, setApprovalAccessDays] = useState('');
     const [paymentAuthorized, setPaymentAuthorized] = useState(false);
     const [resendingRequestId, setResendingRequestId] = useState('');
@@ -439,6 +418,7 @@ function VendorSection() {
     const [applicationPage, setApplicationPage] = useState(1);
     const [expandedApplicationId, setExpandedApplicationId] = useState('');
     const [vendorQuery, setVendorQuery] = useState('');
+    const [vendorStatusFilter, setVendorStatusFilter] = useState('All statuses');
     const [vendorPage, setVendorPage] = useState(1);
     const [expandedVendorId, setExpandedVendorId] = useState('');
     const [revocationTarget, setRevocationTarget] = useState<{ vendorId: string; productId: string } | null>(null);
@@ -447,8 +427,8 @@ function VendorSection() {
     const reload = useCallback(async () => {
         setListError('');
         try {
-            const [r, v, phone, settings] = await Promise.all([getVendorRequestsAction(), getVendorsAction(), getAdminWhatsAppAction(), getVendorApplicationSettingsAction()]);
-            setRequests(r); setVendors(v); setAdminWhatsApp(phone); setOnboardingSettings(settings);
+            const [r, v, settings] = await Promise.all([getVendorRequestsAction(), getVendorsAction(), getVendorApplicationSettingsAction()]);
+            setRequests(r); setVendors(v); setOnboardingSettings(settings);
         } catch (error) {
             setListError(error instanceof Error ? error.message : 'Could not load vendor applications and vendors.');
             throw error;
@@ -481,32 +461,6 @@ function VendorSection() {
         setApprovalAccessDays(String(onboardingSettings.default_access_days || ''));
         setPaymentAuthorized(request.payment_status === 'not_required');
         setMessage('');
-    };
-    const saveWhatsApp = async () => {
-        setSavingWhatsApp(true); setWhatsAppMessage('');
-        try {
-            const result = await saveAdminWhatsAppAction(adminWhatsApp);
-            if (!result.success) { setWhatsAppMessage(result.error || 'Could not save the WhatsApp number.'); return; }
-            setAdminWhatsApp(result.phone || '');
-            setWhatsAppMessage(result.phone ? 'Admin WhatsApp number saved. New vendor applications will open a pre-filled WhatsApp message to this number.' : 'Admin WhatsApp number cleared. Applications will still be saved for review.');
-        } finally { setSavingWhatsApp(false); }
-    };
-    const saveOnboarding = async () => {
-        setSavingOnboardingSettings(true);
-        setOnboardingSettingsMessage('');
-        try {
-            const result = await saveVendorApplicationSettingsAction(onboardingSettings);
-            if (!result.success) {
-                setOnboardingSettingsMessage(result.error || 'Could not save vendor application settings.');
-                return;
-            }
-            setOnboardingSettings(result.settings || onboardingSettings);
-            setOnboardingSettingsMessage('Vendor payment and access settings saved.');
-        } catch (error) {
-            setOnboardingSettingsMessage(error instanceof Error ? error.message : 'Could not save vendor application settings.');
-        } finally {
-            setSavingOnboardingSettings(false);
-        }
     };
     const decide = async (action: 'approve' | 'reject') => {
         setWorking(true);
@@ -624,7 +578,7 @@ function VendorSection() {
     const currentApplicationPage = Math.min(applicationPage, applicationPageCount);
     const visiblePending = filteredPending.slice((currentApplicationPage - 1) * VENDOR_LIST_PAGE_SIZE, currentApplicationPage * VENDOR_LIST_PAGE_SIZE);
     const normalizedVendorQuery = vendorQuery.trim().toLowerCase();
-    const filteredVendors = vendors.filter(vendor => [vendor.vendor_id, vendor.business_name, vendor.username, vendor.email, vendor.status]
+    const filteredVendors = vendors.filter(vendor => (vendorStatusFilter === 'All statuses' || vendor.status.toLowerCase() === vendorStatusFilter.toLowerCase()) && [vendor.vendor_id, vendor.business_name, vendor.username, vendor.email, vendor.status]
         .some(value => String(value || '').toLowerCase().includes(normalizedVendorQuery)));
     const vendorPageCount = Math.max(1, Math.ceil(filteredVendors.length / VENDOR_LIST_PAGE_SIZE));
     const currentVendorPage = Math.min(vendorPage, vendorPageCount);
@@ -633,23 +587,6 @@ function VendorSection() {
     return <div className="space-y-4">
     {listLoading && <p role="status" className="rounded-xl border border-violet-100 bg-violet-50 p-4 text-sm font-semibold text-violet-800">Loading vendor applications and approved vendors…</p>}
     {!listLoading && listError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p>Could not load vendor lists: {listError}</p><button type="button" onClick={() => { setListLoading(true); void reload().catch(() => undefined); }} className="mt-3 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold">Try again</button></div>}
-    <div className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-black">Vendor verification WhatsApp</h2><p className="mt-1 max-w-2xl text-sm text-slate-500">Set the official {brand.companyName} admin WhatsApp number. After registration, vendors will be offered a pre-filled message containing their application details so you can verify them before approving or rejecting the application.</p></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${adminWhatsApp ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>{adminWhatsApp ? 'Configured' : 'Not configured'}</span></div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"><label className="text-sm font-semibold text-slate-700">Admin WhatsApp number (include country code)<input value={adminWhatsApp} onChange={e => setAdminWhatsApp(e.target.value)} placeholder="2348012345678" inputMode="tel" className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500"/><span className="mt-1 block text-xs font-normal text-slate-400">Digits only is recommended. Example for Nigeria: 2348012345678.</span></label><button type="button" disabled={savingWhatsApp} onClick={saveWhatsApp} className="self-end rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">{savingWhatsApp ? 'Saving…' : 'Save WhatsApp'}</button></div>
-      {whatsAppMessage && <p role="status" className="mt-3 text-sm font-semibold text-slate-700">{whatsAppMessage}</p>}
-    </div>
-    <div className="rounded-2xl border border-slate-200 bg-white p-6">
-      <h2 className="text-xl font-black">Vendor payment and trial access</h2>
-      <p className="mt-1 text-sm text-slate-500">To collect the ₦1,000 base monthly subscription at registration, enable payment, set the amount to ₦1,000, enter the transfer details, and use 30 access days. You can still verify each receipt and assign access days during approval.</p>
-      <label className="mt-4 flex items-center gap-3 text-sm font-bold text-slate-800"><input type="checkbox" checked={onboardingSettings.payment_enabled} onChange={event => setOnboardingSettings(current => ({ ...current, payment_enabled: event.target.checked }))}/>Require payment receipt with new applications</label>
-      {onboardingSettings.payment_enabled && <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <label className="text-sm font-semibold text-slate-700">Application payment (₦)<input type="number" min="1" step="1" value={onboardingSettings.payment_amount || ''} onChange={event => setOnboardingSettings(current => ({ ...current, payment_amount: Number(event.target.value) || 0 }))} className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3"/></label>
-        <label className="text-sm font-semibold text-slate-700 sm:col-span-2">Payment destination and instructions<textarea rows={3} maxLength={2000} value={onboardingSettings.payment_instructions} onChange={event => setOnboardingSettings(current => ({ ...current, payment_instructions: event.target.value }))} placeholder="Bank/payment details and reference instructions" className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3"/></label>
-      </div>}
-      <label className="mt-4 block max-w-xs text-sm font-semibold text-slate-700">Default access days (optional)<input type="number" min="0" max="3650" step="1" value={onboardingSettings.default_access_days || ''} onChange={event => setOnboardingSettings(current => ({ ...current, default_access_days: Number(event.target.value) || 0 }))} placeholder="Set per applicant if blank" className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3"/></label>
-      <button type="button" disabled={savingOnboardingSettings} onClick={() => void saveOnboarding()} className="mt-4 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{savingOnboardingSettings ? 'Saving…' : 'Save payment settings'}</button>
-      {onboardingSettingsMessage && <p role="status" className="mt-3 text-sm font-semibold text-slate-700">{onboardingSettingsMessage}</p>}
-    </div>
     <div className="rounded-2xl border border-slate-200 bg-white p-6">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">Vendor applications</h2><p className="mt-1 text-sm text-slate-500">Review the saved application details, then approve or reject each applicant.</p></div><Link href="/vendor/register" className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white">Registration page</Link></div>
       <div className="mt-5 rounded-xl border border-violet-100 bg-violet-50 p-4">
@@ -735,23 +672,25 @@ function VendorSection() {
       </div>
     </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3"><div><h2 className="text-xl font-black">Approved vendors</h2><p className="mt-1 text-sm text-slate-500">Expand a vendor only when you need its access or product audit details.</p></div><p className="text-sm text-slate-500">{listLoading ? 'Loading vendors…' : listError ? 'Vendors unavailable' : `${filteredVendors.length} vendor${filteredVendors.length === 1 ? '' : 's'}`}</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3"><div><h2 className="text-xl font-black">Vendor directory</h2><p className="mt-1 text-sm text-slate-500">Search and filter every vendor, manage account access, and inspect product permissions.</p></div><p className="text-sm text-slate-500">{listLoading ? 'Loading vendors…' : listError ? 'Vendors unavailable' : `${filteredVendors.length} vendor${filteredVendors.length === 1 ? '' : 's'}`}</p></div>
         <label className="mt-4 block max-w-md text-sm font-semibold text-slate-700">Search vendors
           <input value={vendorQuery} onChange={event => { setVendorQuery(event.target.value); setVendorPage(1); }} placeholder="Business, username, email, vendor ID, or status" className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"/>
         </label>
+        <label className="mt-3 block max-w-xs text-sm font-semibold text-slate-700">Filter by status<select value={vendorStatusFilter} onChange={event => { setVendorStatusFilter(event.target.value); setVendorPage(1); }} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option>All statuses</option>{Array.from(new Set(vendors.map(vendor => vendor.status))).sort().map(status => <option key={status} value={status}>{status}</option>)}</select></label>
+        <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[760px] border-collapse text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Vendor</th><th className="px-4 py-3">Contact</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Products</th><th className="px-4 py-3">Access expires</th><th className="px-4 py-3">Actions</th></tr></thead><tbody className="divide-y divide-slate-100">{visibleVendors.map(vendor => <tr key={vendor.vendor_id} className="hover:bg-slate-50"><td className="px-4 py-3"><p className="font-bold">{vendor.business_name}</p><p className="text-xs text-slate-500">{vendor.vendor_id} · {vendor.username || 'No username'}</p></td><td className="px-4 py-3"><p>{vendor.email}</p><p className="text-xs text-slate-500">{vendor.whatsapp_number}</p></td><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${vendor.status === 'active' || vendor.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : vendor.status === 'expired' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>{vendor.status}</span></td><td className="px-4 py-3">{vendor.products.length}</td><td className="px-4 py-3">{vendor.access_expires_at ? new Date(vendor.access_expires_at).toLocaleDateString() : 'No expiry set'}</td><td className="px-4 py-3"><div className="flex gap-2"><button type="button" onClick={() => setExpandedVendorId(expandedVendorId === vendor.vendor_id ? '' : vendor.vendor_id)} className="rounded-lg border px-3 py-2 text-xs font-bold">{expandedVendorId === vendor.vendor_id ? 'Hide details' : 'View details'}</button><button type="button" onClick={async () => { const next = vendor.status === 'suspended' ? 'active' : 'suspended'; const accepted = await confirm({ title: next === 'suspended' ? 'Suspend vendor?' : 'Reactivate vendor?', message: next === 'suspended' ? `${vendor.business_name} will lose access to vendor actions until reactivated.` : `Restore vendor access for ${vendor.business_name}?`, confirmText: next === 'suspended' ? 'Suspend vendor' : 'Reactivate', danger: next === 'suspended' }); if (!accepted) return; const result = await updateVendorStatusAction(vendor.vendor_id, next); if (result.success) { notify('success', `${vendor.business_name} ${next === 'suspended' ? 'suspended' : 'reactivated'}.`, 'Vendor status updated'); await reload(); } else notify('error', result.error || 'Could not update vendor status.', 'Vendor update failed'); }} className="rounded-lg border px-3 py-2 text-xs font-bold">{vendor.status === 'suspended' ? 'Reactivate' : 'Suspend'}</button></div></td></tr>)}</tbody></table></div>
         <div className="mt-3 divide-y divide-slate-100">
           {visibleVendors.map(vendor => {
             const expanded = expandedVendorId === vendor.vendor_id;
             const setupRequest = requests.find(request => request.status === 'approved' &&
               String(request.email || '').trim().toLowerCase() === String(vendor.email || '').trim().toLowerCase());
-            return <article key={vendor.vendor_id} className="py-3">
+            return <article key={vendor.vendor_id} className={expanded ? 'py-3' : 'hidden'}>
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] sm:items-center">
                 <div className="min-w-0"><p className="truncate font-bold text-slate-900">{vendor.business_name}</p><p className="truncate text-xs text-slate-500">{vendor.vendor_id} · {vendor.email}</p></div>
                 <div className="flex items-center gap-2 text-xs"><span className={`rounded-full px-2 py-1 font-bold ${vendor.status === 'active' || vendor.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : vendor.status === 'expired' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>{vendor.status}</span><span className="text-slate-500">{vendor.products.length} product{vendor.products.length === 1 ? '' : 's'}</span></div>
                 <div className="flex flex-wrap gap-2 sm:justify-end"><button type="button" onClick={() => setExpandedVendorId(expanded ? '' : vendor.vendor_id)} className="rounded-lg border px-3 py-2 text-xs font-bold hover:border-violet-400">{expanded ? 'Hide details' : 'View details'}</button><button type="button" onClick={async () => { const next = vendor.status === 'suspended' ? 'active' : 'suspended'; const result = await updateVendorStatusAction(vendor.vendor_id, next); if (result.success) await reload(); else notify('error', result.error || 'Could not update vendor status.', 'Vendor update failed'); }} className="rounded-lg border px-3 py-2 text-xs font-bold">{vendor.status === 'suspended' ? 'Reactivate' : 'Suspend'}</button></div>
               </div>
               {expanded && <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-violet-900">Approved category: {vendor.approved_main_category || 'Not set'} / {vendor.approved_subcategory || 'Not set'}</p><button type="button" onClick={async () => { if (!window.confirm(`Permanently delete ${vendor.business_name} and its vendor account? Their products will also be removed; existing orders stay for records.`)) return; const result = await deleteVendorAction(vendor.vendor_id); if (!result.success) { notify('error', result.error || 'Could not delete vendor.', 'Vendor deletion failed'); return; } notify('success', `${vendor.business_name} and its vendor account were deleted.`, 'Vendor deleted'); await reload(); }} className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Delete vendor</button></div>
+                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-violet-900">Approved category: {vendor.approved_main_category || 'Not set'} / {vendor.approved_subcategory || 'Not set'}</p><button type="button" onClick={async () => { const accepted = await confirm({ title: 'Permanently delete vendor?', message: `Permanently delete ${vendor.business_name}, its products, access requests, application documents, and login account? Historical orders will remain for records.`, confirmText: 'Delete vendor and data', danger: true }); if (!accepted) return; const result = await deleteVendorAction(vendor.vendor_id); if (!result.success) { notify('error', result.error || 'Could not delete vendor.', 'Vendor deletion failed'); return; } notify('success', `${vendor.business_name} and its related data were deleted.`, 'Vendor deleted'); if (result.warning) notify('warning', result.warning, 'Cleanup needs attention'); await reload(); }} className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Delete vendor</button></div>
                 {setupRequest && <div className="mt-3 rounded-lg border border-emerald-200 bg-white p-3">
                   <p className="text-sm font-bold text-slate-900">Account setup and password recovery</p>
                   <p className="mt-1 text-xs text-slate-600">Send a fresh email setup link or create a private one-time link for {setupRequest.email}. A new one-time link invalidates the previous one.</p>
@@ -769,7 +708,7 @@ function VendorSection() {
                   </div>}
                 </div>}
                 {!setupRequest && <p className="mt-3 rounded-lg bg-white p-3 text-xs text-slate-600">No approved application record was found for this vendor, so setup links cannot be generated from this profile.</p>}
-                {vendor.access_expires_at && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm"><span>{vendor.status === 'expired' ? 'Access expired' : 'Access expires'} · {new Date(vendor.access_expires_at).toLocaleString()}</span><button type="button" onClick={async () => { const value = window.prompt('How many access days should be added?', '30'); if (value === null) return; const result = await extendVendorAccessAction(vendor.vendor_id, Number(value)); if (!result.success) { notify('error', result.error || 'Could not extend vendor access.', 'Access update failed'); return; } notify('success', `Added ${value} access days for ${vendor.business_name}.`, 'Access extended'); await reload(); }} className="rounded-lg border border-violet-200 bg-white px-3 py-1.5 text-xs font-bold text-violet-800">Add access days</button></div>}
+                {vendor.access_expires_at && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm"><span>{vendor.status === 'expired' ? 'Access expired' : 'Access expires'} · {new Date(vendor.access_expires_at).toLocaleString()}</span><button type="button" onClick={async () => { const value = await prompt({ title: 'Extend vendor access', message: `How many access days should be added for ${vendor.business_name}?`, defaultValue: '30', placeholder: 'Number of days', confirmText: 'Add days', required: true }); if (value === null) return; const result = await extendVendorAccessAction(vendor.vendor_id, Number(value)); if (!result.success) { notify('error', result.error || 'Could not extend vendor access.', 'Access update failed'); return; } notify('success', `Added ${value} access days for ${vendor.business_name}.`, 'Access extended'); await reload(); }} className="rounded-lg border border-violet-200 bg-white px-3 py-1.5 text-xs font-bold text-violet-800">Add access days</button></div>}
                 <div className="mt-3 space-y-2"><p className="text-xs font-bold uppercase tracking-wide text-slate-500">Published product category audit ({vendor.products.length})</p>{vendor.products.map(product => { const revocationOpen = revocationTarget?.vendorId === vendor.vendor_id && revocationTarget.productId === product.id; const permissionLabel = product.permission_status === 'initial' ? 'Initial category match' : product.permission_status === 'approved-request' ? `Approved request${product.permission_request_id ? ` ${product.permission_request_id}` : ''}` : 'No matching approval'; return <div key={product.id} className="rounded-lg border border-slate-100 bg-white p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-bold">{product.title}</p><p className="mt-1 text-xs text-slate-600">{product.category} / {product.subcategory || 'No subcategory'}</p></div><div className="flex items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${product.permission_status === 'unmatched' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}`}>{permissionLabel}</span><button type="button" onClick={() => { setRevocationTarget(revocationOpen ? null : { vendorId: vendor.vendor_id, productId: product.id }); setRevocationReason(''); }} className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50">Revoke / remove</button></div></div>{revocationOpen && <div className="mt-3 space-y-2 border-t border-slate-200 pt-3"><p className="text-xs text-slate-600">This removes the listing and records the reason in the vendor’s product-access history.</p><textarea required maxLength={2000} rows={2} value={revocationReason} onChange={event => setRevocationReason(event.target.value)} placeholder="Reason for revoking this product" className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"/><div className="flex gap-2"><button type="button" disabled={revoking} onClick={() => void revokeProduct(vendor, product.id)} className="rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{revoking ? 'Revoking…' : 'Confirm revocation'}</button><button type="button" disabled={revoking} onClick={() => setRevocationTarget(null)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Cancel</button></div></div>}</div>; })}{!vendor.products.length && <p className="text-sm text-slate-500">No products published yet.</p>}</div>
               </div>}
             </article>;

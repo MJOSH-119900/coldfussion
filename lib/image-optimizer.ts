@@ -1,27 +1,24 @@
 'use client';
 import imageCompression from 'browser-image-compression';
+import { getUploadLimitsAction } from '../app/upload-settings/actions';
+import { DEFAULT_UPLOAD_LIMITS } from './upload-limits';
 
-const MAX_OUTPUT_BYTES = 500 * 1024;
 const MAX_EDGE = 1200;
-const WEBP_QUALITY = 0.8;
-const PRODUCT_IMAGE_MAX_BYTES = 70 * 1024;
 const PRODUCT_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-async function compressProductImage(file: File): Promise<File> {
-  if (!PRODUCT_IMAGE_TYPES.has(file.type)) {
-    throw new Error(`${file.name} must be a JPG, PNG, or WebP image.`);
-  }
-
+async function compress(file: File, maxEdge: number, limits: Awaited<ReturnType<typeof getUploadLimitsAction>>): Promise<File> {
+  const minBytes = limits.minimum_kb * 1024;
+  const maxBytes = limits.maximum_kb * 1024;
+  if (!file.type.startsWith('image/')) throw new Error(`${file.name} is not a supported image file.`);
   const compressed = await imageCompression(file, {
-    maxSizeMB: 0.07,
-    maxWidthOrHeight: 800,
+    maxSizeMB: limits.maximum_kb / 1024,
+    maxWidthOrHeight: maxEdge,
     fileType: 'image/webp',
+    initialQuality: 0.82,
     useWebWorker: true,
   });
-  if (compressed.size > PRODUCT_IMAGE_MAX_BYTES) {
-    throw new Error(`${file.name} is still over 70 KB after compression. Choose a smaller image.`);
-  }
-
+  if (compressed.size < minBytes) throw new Error(`${file.name} is below the ${limits.minimum_kb} KB minimum. Choose a larger, higher-detail image.`);
+  if (compressed.size > maxBytes) throw new Error(`${file.name} is still above the ${limits.maximum_kb} KB maximum after compression. Choose a smaller image or crop it.`);
   const basename = file.name.replace(/\.[^.]+$/, '').slice(0, 90) || 'image';
   return new File([compressed], `${basename}.webp`, { type: 'image/webp', lastModified: Date.now() });
 }
@@ -30,49 +27,25 @@ async function compressProductImage(file: File): Promise<File> {
 export async function optimizeProductImageInput(input: HTMLInputElement): Promise<File[]> {
   const selected = Array.from(input.files ?? []);
   if (!selected.length) return [];
-  if (selected.length > 3) throw new Error('Choose up to 3 product photos.');
-  const optimized = await Promise.all(selected.map(compressProductImage));
+  const limits = await getUploadLimitsAction().catch(() => DEFAULT_UPLOAD_LIMITS);
+  const maxFiles = Math.max(1, Number(input.dataset.maxFiles) || 3);
+  if (selected.length > maxFiles) throw new Error(`Choose up to ${maxFiles} product photos.`);
+  const optimized = await Promise.all(selected.map(file => {
+    if (!PRODUCT_IMAGE_TYPES.has(file.type)) throw new Error(`${file.name} must be a JPG, PNG, or WebP image.`);
+    return compress(file, 800, limits);
+  }));
   const transfer = new DataTransfer();
   optimized.forEach(file => transfer.items.add(file));
   input.files = transfer.files;
   return optimized;
 }
 
-function canvasBlob(canvas: HTMLCanvasElement, quality: number) {
-  return new Promise<Blob>((resolve, reject) => canvas.toBlob(
-    blob => blob ? resolve(blob) : reject(new Error('Your browser could not convert this image.')),
-    'image/webp', quality,
-  ));
-}
-
-async function optimizeImage(file: File): Promise<File> {
-  if (!file.type.startsWith('image/')) throw new Error(`${file.name} is not an image file.`);
-  const bitmap = await createImageBitmap(file).catch(() => { throw new Error(`Could not read ${file.name} as an image.`); });
-  try {
-    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('This browser cannot prepare images for upload.');
-    context.drawImage(bitmap, 0, 0, width, height);
-    const blob = await canvasBlob(canvas, WEBP_QUALITY);
-    if (blob.size > MAX_OUTPUT_BYTES)
-      throw new Error(`${file.name} is still over 500 KB at 80% WebP quality. Choose a smaller image or crop it before uploading.`);
-    const basename = file.name.replace(/\.[^.]+$/, '').slice(0, 90) || 'image';
-    return new File([blob], `${basename}.webp`, { type: 'image/webp', lastModified: Date.now() });
-  } finally {
-    bitmap.close();
-  }
-}
-
 /** Replaces selected input files with resized WebP files before form submission. */
 export async function optimizeImageInput(input: HTMLInputElement): Promise<File[]> {
   const selected = Array.from(input.files ?? []);
   if (!selected.length) return [];
-  const optimized = await Promise.all(selected.map(optimizeImage));
+  const limits = await getUploadLimitsAction().catch(() => DEFAULT_UPLOAD_LIMITS);
+  const optimized = await Promise.all(selected.map(file => compress(file, MAX_EDGE, limits)));
   const transfer = new DataTransfer();
   optimized.forEach(file => transfer.items.add(file));
   input.files = transfer.files;

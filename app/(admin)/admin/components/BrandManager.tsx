@@ -6,8 +6,9 @@ import { useBranding } from '../../../(public)/components/BrandingProvider';
 import { useToast } from '../../../components/ToastProvider';
 import { saveBrandSettingsAction } from '../actions';
 import { optimizeImageInput } from '../../../../lib/image-optimizer';
+import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../../../../lib/upload-limits';
 
-export default function BrandManager({ initialBrand }: { initialBrand: BrandSettings }) {
+export default function BrandManager({ initialBrand, uploadLimits = DEFAULT_UPLOAD_LIMITS }: { initialBrand: BrandSettings; uploadLimits?: UploadLimits }) {
     const [companyName, setCompanyName] = useState(initialBrand.companyName);
     const [logo, setLogo] = useState(initialBrand.logo);
     const [removeLogo, setRemoveLogo] = useState(false);
@@ -62,9 +63,9 @@ export default function BrandManager({ initialBrand }: { initialBrand: BrandSett
                         type="file"
                         accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                         onChange={async event => { const input = event.currentTarget; input.disabled = true; try { await optimizeImageInput(input); } catch (error) { input.value = ''; notify('error', error instanceof Error ? error.message : 'Could not prepare the logo.', 'Image preparation failed'); } finally { input.disabled = false; } }}
-                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+                        className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:font-bold file:text-violet-800"
                     />
-                    <span className="mt-1 block text-xs font-normal text-slate-500">JPG, PNG or WEBP · maximum 5 MB.</span>
+                    <span className="mt-1 block text-xs font-normal text-slate-500">JPG, PNG or WEBP · allowed after compression: {formatUploadLimit(uploadLimits.minimum_kb)}–{formatUploadLimit(uploadLimits.maximum_kb)}.</span>
                 </label>
 
                 {logo && <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3">

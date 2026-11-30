@@ -6,8 +6,9 @@ import type { OwnerAbout } from '../../../(public)/components/types/store';
 import { useToast } from '../../../components/ToastProvider';
 import { saveOwnerAboutAction } from '../actions';
 import { optimizeImageInput } from '../../../../lib/image-optimizer';
+import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../../../../lib/upload-limits';
 
-export default function AboutManager({ initialProfile }: { initialProfile: OwnerAbout }) {
+export default function AboutManager({ initialProfile, uploadLimits = DEFAULT_UPLOAD_LIMITS }: { initialProfile: OwnerAbout; uploadLimits?: UploadLimits }) {
     const [profile, setProfile] = useState(initialProfile);
     const [name, setName] = useState(initialProfile.name);
     const [title, setTitle] = useState(initialProfile.title);
@@ -88,7 +89,7 @@ export default function AboutManager({ initialProfile }: { initialProfile: Owner
                             setRemoveImage(false);
                             setPreview(file ? URL.createObjectURL(file) : profile.image);
                         }} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
-                        <span className="mt-1 block text-xs font-normal text-slate-500">JPG, PNG or WEBP · maximum 8 MB.</span>
+                        <span className="mt-1 block text-xs font-normal text-slate-500">JPG, PNG or WEBP · allowed after compression: {formatUploadLimit(uploadLimits.minimum_kb)}–{formatUploadLimit(uploadLimits.maximum_kb)}.</span>
                     </label>
 
                     {!!profile.image && <label className="flex items-center gap-2 text-sm font-medium text-slate-600">

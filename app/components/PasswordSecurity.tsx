@@ -1,9 +1,9 @@
 'use client';
-import { FormEvent, useState, type ReactNode } from 'react';
+import { FormEvent, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { changePasswordAction, completePasswordResetAction, requestPasswordResetAction } from '../password-reset/actions';
+import { changePasswordAction, completePasswordResetAction, getEmailNotificationsEnabledForRecoveryAction, requestPasswordResetAction } from '../password-reset/actions';
 import { useToast } from './ToastProvider';
 import { useBranding } from '../(public)/components/BrandingProvider';
 import PasswordInput from './PasswordInput';
@@ -74,10 +74,15 @@ export function PasswordResetRequestForm({ role }: { role: 'admin' | 'vendor' })
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const [pending, setPending] = useState(false);
+    const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null);
     const isAdmin = role === 'admin';
     const inputFocusClass = isAdmin
         ? 'focus:border-violet-500 focus:ring-violet-100'
         : 'focus:border-emerald-500 focus:ring-emerald-100';
+
+    useEffect(() => {
+        void getEmailNotificationsEnabledForRecoveryAction().then(setEmailEnabled).catch(() => setEmailEnabled(true));
+    }, []);
 
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -104,11 +109,11 @@ export function PasswordResetRequestForm({ role }: { role: 'admin' | 'vendor' })
       role={role}
       eyebrow={isAdmin ? 'Administrator access' : 'Seller account'}
       headline="Let’s get you back in."
-      description="Request a secure password reset link sent to the email address on your account."
+      description={emailEnabled === false ? 'Email recovery is disabled. Contact the store administrator and verify your identity to receive a one-time password recovery link.' : 'Request a secure password reset link sent to the email address on your account.'}
       backHref={isAdmin ? '/admin/login' : '/vendor/login'}
       backLabel="Back to sign in"
     >
-      <form onSubmit={submit}>
+      {emailEnabled === false ? <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">Email is currently disabled. Contact the store administrator to verify your identity and issue a private, one-time recovery link. Vendor recovery is sent to the WhatsApp number on the vendor account; administrator accounts require a super admin.</div> : <form onSubmit={submit}>
         <p className={`text-sm font-bold ${isAdmin ? 'text-violet-700' : 'text-emerald-700'}`}>Account recovery</p>
         <h2 className="mt-2 text-3xl font-black tracking-tight text-slate-950">Reset your password</h2>
         <p className="mt-2 text-sm leading-6 text-slate-500">Enter the recovery email address for your {role} account.</p>
@@ -119,7 +124,7 @@ export function PasswordResetRequestForm({ role }: { role: 'admin' | 'vendor' })
         {message && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-800">{message}</p>}
         {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
         <button disabled={pending} className={`mt-6 w-full rounded-xl py-3.5 font-bold text-white shadow-lg transition focus:outline-none focus:ring-4 disabled:cursor-not-allowed disabled:opacity-50 ${isAdmin ? 'bg-violet-700 shadow-violet-700/20 hover:bg-violet-800 focus:ring-violet-200' : 'bg-emerald-700 shadow-emerald-700/20 hover:bg-emerald-800 focus:ring-emerald-200'}`}>{pending ? 'Sending…' : 'Email me a reset link'}</button>
-      </form>
+      </form>}
     </PasswordFlowShell>;
 }
 

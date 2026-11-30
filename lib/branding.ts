@@ -1,5 +1,6 @@
 import path from 'path';
 import { uploadStoreAsset, deleteStoreAsset, deleteStoreAssetIfUnused } from '../server/storage';
+import { getUploadLimits } from './upload-limits-server';
 import type { BrandSettings } from '../app/(public)/components/types/store';
 import { readJson, updateJson } from './json-store';
 
@@ -28,6 +29,9 @@ export async function saveBrandSettings(companyName: string, file?: File, remove
     let uploadedLogo = '';
 
     if (file && file.size > 0) {
+        const limits = await getUploadLimits();
+        if (file.size < limits.minimum_kb * 1024 || file.size > limits.maximum_kb * 1024)
+            throw new Error(`Brand logos must be between ${limits.minimum_kb} KB and ${limits.maximum_kb} KB after compression.`);
         if (file.size > 5 * 1024 * 1024) throw new Error('Logo images must be 5 MB or smaller.');
         const extension = path.extname(file.name).toLowerCase();
         if (!['.jpg', '.jpeg', '.png', '.webp'].includes(extension)) {
@@ -41,7 +45,7 @@ export async function saveBrandSettings(companyName: string, file?: File, remove
         if (!(isJpeg || isPng || isWebp)) throw new Error('The selected file is not a valid JPG, PNG or WEBP image.');
 
         const fileName = `company-logo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${extension}`;
-        uploadedLogo = await uploadStoreAsset(`branding/${fileName}`, bytes, file.type || 'application/octet-stream');
+        uploadedLogo = await uploadStoreAsset(`branding/${fileName}`, bytes, file.type || 'application/octet-stream', limits.maximum_kb * 1024);
         logo = uploadedLogo;
     }
 

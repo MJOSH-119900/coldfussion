@@ -1,5 +1,6 @@
 import path from 'path';
 import { uploadStoreAsset, deleteStoreAsset, deleteStoreAssetIfUnused } from '../server/storage';
+import { getUploadLimits } from './upload-limits-server';
 import type { OwnerAbout } from '../app/(public)/components/types/store';
 import { readJson, updateJson } from './json-store';
 
@@ -78,6 +79,9 @@ export async function saveOwnerAbout(formData: FormData): Promise<OwnerAbout> {
     let uploadedImage = '';
 
     if (file instanceof File && file.size > 0) {
+        const limits = await getUploadLimits();
+        if (file.size < limits.minimum_kb * 1024 || file.size > limits.maximum_kb * 1024)
+            throw new Error(`Profile photos must be between ${limits.minimum_kb} KB and ${limits.maximum_kb} KB after compression.`);
         if (file.size > MAX_IMAGE_BYTES)
             throw new Error('Profile images must be 8 MB or smaller.');
         const bytes = Buffer.from(await file.arrayBuffer());
@@ -86,7 +90,7 @@ export async function saveOwnerAbout(formData: FormData): Promise<OwnerAbout> {
 
         const extension = path.extname(file.name).toLowerCase();
         const fileName = `owner-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${extension}`;
-        uploadedImage = await uploadStoreAsset(`about/${fileName}`, bytes, file.type || 'application/octet-stream');
+        uploadedImage = await uploadStoreAsset(`about/${fileName}`, bytes, file.type || 'application/octet-stream', limits.maximum_kb * 1024);
         image = uploadedImage;
     }
 

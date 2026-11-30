@@ -4,12 +4,14 @@ import { useState } from 'react';
 import { Product } from '../../../(public)/components/types/store';
 import { saveProductAction } from '../actions';
 import { optimizeImageInput } from '../../../../lib/image-optimizer';
+import { useToast } from '../../../components/ToastProvider';
 
 interface FormProps { currentVendorId: string; editProduct?: Product; onSuccess: (product: Product) => void; }
 
 export default function ProductForm({ currentVendorId, editProduct, onSuccess }: FormProps) {
   const [loading, setLoading] = useState(false);
   const [selectedCount, setSelectedCount] = useState(0);
+  const { notify } = useToast();
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault(); setLoading(true);
@@ -18,7 +20,7 @@ export default function ProductForm({ currentVendorId, editProduct, onSuccess }:
       const result = await saveProductAction(formData, currentVendorId, editProduct?.id);
       if (!result.success) throw new Error('Could not save product');
       e.currentTarget.reset(); setSelectedCount(0); onSuccess(result.product as Product);
-    } catch (error) { alert(error instanceof Error ? error.message : 'Could not save product'); }
+    } catch (error) { notify('error', error instanceof Error ? error.message : 'Could not save product', 'Save failed'); }
     finally { setLoading(false); }
   };
 

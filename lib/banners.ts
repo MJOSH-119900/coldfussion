@@ -1,5 +1,6 @@
 import path from 'path';
 import { uploadStoreAsset, deleteStoreAsset, deleteStoreAssetIfUnused } from '../server/storage';
+import { getUploadLimits } from './upload-limits-server';
 import type { BannerIntervalUnit, BannerSettings, BannerSlide } from '../app/(public)/components/types/store';
 import { nextId, readJson, updateJson } from './json-store';
 
@@ -57,6 +58,9 @@ export async function saveBanner(
     let image = existing?.image || '';
     let uploadedPath = '';
     if (input.file && input.file.size > 0) {
+        const limits = await getUploadLimits();
+        if (input.file.size < limits.minimum_kb * 1024 || input.file.size > limits.maximum_kb * 1024)
+            throw new Error(`Banner images must be between ${limits.minimum_kb} KB and ${limits.maximum_kb} KB after compression.`);
         if (input.file.size > 12 * 1024 * 1024) throw new Error('Banner images must be 12 MB or smaller.');
         const extension = path.extname(input.file.name).toLowerCase();
         const allowed = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif']);
@@ -73,7 +77,7 @@ export async function saveBanner(
         }
 
         const fileName = `banner-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${extension}`;
-        uploadedPath = await uploadStoreAsset(`banners/${fileName}`, bytes, input.file.type || 'application/octet-stream');
+        uploadedPath = await uploadStoreAsset(`banners/${fileName}`, bytes, input.file.type || 'application/octet-stream', limits.maximum_kb * 1024);
         image = uploadedPath;
     }
 

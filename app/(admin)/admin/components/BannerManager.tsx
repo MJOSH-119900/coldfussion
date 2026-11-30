@@ -5,8 +5,9 @@ import { BannerIntervalUnit, BannerSettings, BannerSlide } from '../../../(publi
 import { useToast } from '../../../components/ToastProvider';
 import { deleteBannerAction, saveBannerAction, saveBannerIntervalAction } from '../actions';
 import { optimizeImageInput } from '../../../../lib/image-optimizer';
+import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../../../../lib/upload-limits';
 
-export default function BannerManager({ initialSettings }: { initialSettings: BannerSettings }) {
+export default function BannerManager({ initialSettings, uploadLimits = DEFAULT_UPLOAD_LIMITS }: { initialSettings: BannerSettings; uploadLimits?: UploadLimits }) {
     const [slides, setSlides] = useState(initialSettings.slides);
     const [intervalValue, setIntervalValue] = useState(String(initialSettings.intervalValue));
     const [intervalUnit, setIntervalUnit] = useState<BannerIntervalUnit>(initialSettings.intervalUnit);
@@ -147,9 +148,9 @@ export default function BannerManager({ initialSettings }: { initialSettings: Ba
                             accept=".jpg,.jpeg,.png,.webp,.gif,.avif,image/*"
                             required={!editing}
                             onChange={async event => { const input = event.currentTarget; input.disabled = true; try { await optimizeImageInput(input); } catch (error) { input.value = ''; notify('error', error instanceof Error ? error.message : 'Could not prepare the banner image.', 'Image preparation failed'); } finally { input.disabled = false; } }}
-                            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:font-bold file:text-violet-800"
                         />
-                        <span className="mt-1 block text-xs font-normal text-slate-500">JPG, PNG, WEBP, GIF or AVIF · maximum 12 MB.</span>
+                        <span className="mt-1 block text-xs font-normal text-slate-500">JPG, PNG, WEBP, GIF or AVIF · allowed after compression: {formatUploadLimit(uploadLimits.minimum_kb)}–{formatUploadLimit(uploadLimits.maximum_kb)}.</span>
                     </label>
                     <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
                         Supporting text

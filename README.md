@@ -38,7 +38,8 @@ Configure these values in `.env.local` and in production server settings:
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`)
 - `SUPABASE_SECRET_KEY` — server-only; needed for uploads to Supabase Storage, role assignment, vendor invitations, and bulk legacy migration.
 - `NEXT_PUBLIC_SITE_URL` — canonical HTTPS URL used in Auth callbacks; development defaults to `http://localhost:3000`
-- `CRON_SECRET` — a random server-only value of at least 32 characters used to protect the database activity ping endpoint.
+- `CRON_SECRET` — a random server-only value of at least 32 characters used to protect scheduled endpoints.
+- `RESEND_API_KEY` and `EMAIL_FROM` — optional custom-email delivery for vendor subscription reminders. Verify the sender domain with Resend. Dashboard reminders still appear when these are unset or global email notifications are disabled.
 
 Configure Supabase Auth email delivery, require email confirmation, and allow `https://coldfussion.vercel.app/auth/callback` in Supabase Auth URL settings. Some new Free-plan projects using Supabase's default SMTP have read-only auth email templates. In that case, configure a custom SMTP provider (or use a plan that permits template editing) before applying the click-to-verify templates below. The default `{{ .ConfirmationURL }}` can be opened by email security scanners before the recipient and its one-time token is consumed. Set the site's canonical URL to `NEXT_PUBLIC_SITE_URL` in production.
 
@@ -140,12 +141,15 @@ Import the Git repository into Vercel as a Next.js project and use the default i
 - `SUPABASE_SECRET_KEY` — server-only secret used by guarded server actions for Storage and Auth administration.
 - `NEXT_PUBLIC_SITE_URL` — the canonical production HTTPS URL used in Auth redirects.
 - `CRON_SECRET` — random server-only value of at least 32 characters. Set this before enabling an external scheduled ping.
+- `RESEND_API_KEY` and `EMAIL_FROM` — required only if scheduled vendor subscription reminders should also be delivered by email.
 
 Apply pending Prisma migrations with `npm run db:deploy` before sending production traffic. Add `https://<production-domain>/auth/callback` to Supabase Auth's allowed redirect URLs. Local JSON files are not required at build or runtime.
 
 ### Keep a Free Supabase project active
 
 The protected `GET /api/cron/db-ping` endpoint runs `SELECT 1` against Postgres. Set a random `CRON_SECRET` in Vercel's Production environment, then redeploy. In cron-job.org, create a GET request to `https://coldfussion.vercel.app/api/cron/db-ping`, schedule it once per day, and set the request header `Authorization: Bearer <the same CRON_SECRET>`. A successful request returns `{"ok":true}`. Keep the secret private. Supabase may still pause Free projects if activity is considered too low; this ping is a best-effort workaround, not a guarantee.
+
+Vendor manual subscription reminders run daily at 09:00 UTC through `GET /api/cron/vendor-subscription-reminders` (configured in `vercel.json`). Monthly plans are reminded 7, 3, and 1 day before expiry and on expiry day; annual plans are reminded 30, 7, and 2 days before expiry and on expiry day. The job uses the same `CRON_SECRET`. Reminder records appear in the vendor dashboard even when the global email setting is off. When global email is on, custom reminder emails require `RESEND_API_KEY` and a verified `EMAIL_FROM`; these are separate from Supabase Auth SMTP. Automatic renewal is not currently supported by the payment flow, so payment-failure reminders will be available when an automatic payment provider is integrated.
 
 ## Important deployment note
 

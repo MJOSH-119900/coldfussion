@@ -9,6 +9,8 @@ import { optimizeImageInput } from '../../../lib/image-optimizer';
 import { getProductSubcategories, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
 import { DEFAULT_VENDOR_ONBOARDING_SETTINGS, type VendorOnboardingSettings } from '../../../lib/vendor-onboarding';
 import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
+import { getUploadLimitsAction } from '../../upload-settings/actions';
+import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../../../lib/upload-limits';
 
 const businessFields = [
     { name: 'username', label: 'Username', type: 'text', placeholder: 'Choose a seller name', autoComplete: 'username' },
@@ -31,15 +33,32 @@ export default function VendorRegister() {
     const [requestId, setRequestId] = useState('');
     const [whatsappSettingsUnavailable, setWhatsappSettingsUnavailable] = useState(false);
     const [invitationSent, setInvitationSent] = useState(false);
+    const [setupLink, setSetupLink] = useState('');
+    const [setupCountdown, setSetupCountdown] = useState(10);
     const [applicationEmail, setApplicationEmail] = useState('');
     const [requestingSetupLink, setRequestingSetupLink] = useState(false);
     const [setupRequestMessage, setSetupRequestMessage] = useState('');
     const [setupRequestWhatsappUrl, setSetupRequestWhatsappUrl] = useState('');
+    const [uploadLimits, setUploadLimits] = useState<UploadLimits>(DEFAULT_UPLOAD_LIMITS);
+    const [logoStatus, setLogoStatus] = useState('');
     const [onboardingSettings, setOnboardingSettings] = useState<VendorOnboardingSettings>(DEFAULT_VENDOR_ONBOARDING_SETTINGS);
     const [settingsLoaded, setSettingsLoaded] = useState(false);
     const [mainCategory, setMainCategory] = useState('');
     const [subcategory, setSubcategory] = useState('');
     const subcategories = getProductSubcategories(mainCategory);
+
+    useEffect(() => {
+        if (!setupLink) return;
+        const timer = window.setInterval(() => setSetupCountdown(value => {
+            if (value <= 1) {
+                window.clearInterval(timer);
+                window.location.assign(setupLink);
+                return 0;
+            }
+            return value - 1;
+        }), 1000);
+        return () => window.clearInterval(timer);
+    }, [setupLink]);
 
     useEffect(() => {
         let active = true;
@@ -52,6 +71,8 @@ export default function VendorRegister() {
         });
         return () => { active = false; };
     }, []);
+
+    useEffect(() => { void getUploadLimitsAction().then(setUploadLimits).catch(() => undefined); }, []);
 
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -71,6 +92,8 @@ export default function VendorRegister() {
             setWhatsappUrl(result.whatsappUrl || '');
             setWhatsappSettingsUnavailable(Boolean(result.whatsappSettingsUnavailable));
             setInvitationSent(Boolean(result.invitationSent));
+            setSetupLink(result.setupLink || '');
+            setSetupCountdown(10);
             setApplicationEmail(String(new FormData(form).get('email') || ''));
             notify('success', 'Your seller application is waiting for admin approval.', 'Application submitted');
         }
@@ -115,7 +138,8 @@ export default function VendorRegister() {
             {done ? <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 sm:p-8">
               <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 text-xl font-black text-emerald-700" aria-hidden="true">✓</span>
               <h2 className="mt-4 text-2xl font-black text-emerald-950">Application received</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-900">Your application {requestId ? `(${requestId}) ` : ''}is saved and pending administrator review. {invitationSent ? 'We sent a secure account setup link to your email. You can set your password now; dashboard access starts after approval.' : 'The setup email could not be sent yet. Your application is saved for the admin, who can approve it and retry the invitation. You do not need to apply again.'}</p>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-900">Your application {requestId ? `(${requestId}) ` : ''}is saved and pending administrator review. {setupLink ? 'Email is disabled. Use your private one-time setup link to create a password; dashboard access starts after approval.' : invitationSent ? 'We sent a secure account setup link to your email. You can set your password now; dashboard access starts after approval.' : 'The setup email could not be sent yet. Your application is saved for the admin, who can approve it and retry the invitation. You do not need to apply again.'}</p>
+              {setupLink && <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4"><p role="status" className="font-bold text-amber-950">Opening your one-time setup link in {setupCountdown} seconds…</p><p className="mt-1 text-sm text-amber-900">This secure link expires in 24 hours and can only be used once.</p><a href={setupLink} className="mt-2 block break-all text-sm font-semibold text-violet-800 underline">{setupLink}</a></div>}
               {whatsappUrl
                 ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-200">Share application on WhatsApp ↗</a>
                 : <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{whatsappSettingsUnavailable ? 'Your application is saved, but admin WhatsApp settings could not be loaded. Contact the store administrator to share your application.' : 'Admin WhatsApp is not configured. Your application is saved and visible to the administrator.'}</p>}
@@ -226,7 +250,8 @@ export default function VendorRegister() {
                 <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 px-5 py-7 text-center transition hover:border-violet-300 hover:bg-violet-50/50">
                   <span className="text-sm font-bold text-slate-700">Choose a logo image</span>
                   <span className="mt-1 text-xs text-slate-500">PNG, JPG, or WEBP</span>
-                  <input name="business_logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={async event => { const input = event.currentTarget; input.disabled = true; try { await optimizeImageInput(input); } catch (error) { input.value = ''; const message = error instanceof Error ? error.message : 'Could not prepare the logo.'; setError(message); notify('error', message, 'Image preparation failed'); } finally { input.disabled = false; } }} className="mt-4 block max-w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:font-bold file:text-violet-800 hover:file:bg-violet-200"/>
+                  <input name="business_logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={async event => { const input = event.currentTarget; input.disabled = true; setLogoStatus('Compressing logo…'); try { const files = await optimizeImageInput(input); setLogoStatus(files[0] ? `${files[0].name} ready · ${(files[0].size / 1024).toFixed(0)} KB` : ''); } catch (error) { input.value = ''; const message = error instanceof Error ? error.message : 'Could not prepare the logo.'; setLogoStatus(''); setError(message); notify('error', message, 'Image preparation failed'); } finally { input.disabled = false; } }} className="mt-4 block max-w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:font-bold file:text-violet-800 hover:file:bg-violet-200"/>
+                  <span className="mt-2 block text-xs text-slate-500">Allowed image size after compression: {formatUploadLimit(uploadLimits.minimum_kb)}–{formatUploadLimit(uploadLimits.maximum_kb)}. {logoStatus}</span>
                 </label>
               </section>
 

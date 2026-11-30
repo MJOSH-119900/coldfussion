@@ -99,6 +99,8 @@ model Vendor {
   paymentAuthorizedAt String? @map("payment_authorized_at")
   paymentAuthorizedBy String? @map("payment_authorized_by")
   maxProducts       Int?    @map("max_products")
+  maxProductImages  Int?    @map("max_product_images")
+  subscriptionPlan  String? @map("subscription_plan")
   allowedCategories String[] @default([]) @map("allowed_categories")
   allowedBrands     String[] @default([]) @map("allowed_brands")
   categoryBrands    Json?    @map("category_brands")
@@ -107,6 +109,7 @@ model Vendor {
   productPolicy     VendorProductPolicy?
   productRequests   VendorProductRequest[]
   upgradeRequests   VendorUpgradeRequest[]
+  subscriptionReminders VendorSubscriptionReminder[]
 
   @@index([email])
   @@index([status])
@@ -208,6 +211,24 @@ model VendorUpgradeRequest {
   @@index([vendorId, status])
   @@index([status, createdAt])
   @@map("vendor_upgrade_requests")
+}
+
+model VendorSubscriptionReminder {
+  id                    String   @id
+  vendorId              String   @map("vendor_id")
+  subscriptionExpiresAt String   @map("subscription_expires_at")
+  reminderKey           String   @map("reminder_key")
+  planKey               String   @map("plan_key")
+  daysBeforeExpiry      Int      @map("days_before_expiry")
+  emailStatus           String   @default("not_sent") @map("email_status")
+  emailAttemptedAt      String?  @map("email_attempted_at")
+  emailedAt             String?  @map("emailed_at")
+  createdAt             String   @map("created_at")
+  vendor                Vendor   @relation(fields: [vendorId], references: [vendorId], onDelete: Cascade)
+
+  @@unique([vendorId, subscriptionExpiresAt, reminderKey], map: "vendor_subscription_reminders_vendor_expiry_key_key")
+  @@index([vendorId, createdAt], map: "vendor_subscription_reminders_vendor_id_created_at_idx")
+  @@map("vendor_subscription_reminders")
 }
 
 model OrderRecord {

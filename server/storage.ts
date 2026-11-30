@@ -87,10 +87,10 @@ export async function uploadStoreAsset(path: string, bytes: Buffer, contentType:
 }
 
 /** Server-side upload used after the browser has compressed a product photo. */
-export async function uploadCompressedProductImage(vendorId: string, productId: string, bytes: Buffer) {
+export async function uploadCompressedProductImage(vendorId: string, productId: string, bytes: Buffer, maxBytes = MAX_PRODUCT_IMAGE_BYTES) {
   if (!vendorId || vendorId.includes('/') || vendorId.includes('..')) throw new Error('Invalid product image owner.');
   if (!productId || productId.includes('/') || productId.includes('..')) throw new Error('Invalid product image record.');
-  if (bytes.byteLength > MAX_PRODUCT_IMAGE_BYTES) throw new Error('Product images must be 70 KB or smaller.');
+  if (bytes.byteLength > maxBytes) throw new Error(`Product images must be ${Math.floor(maxBytes / 1024)} KB or smaller.`);
   if (bytes.byteLength < 12 || bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') {
     throw new Error('Product images must be valid WebP files.');
   }

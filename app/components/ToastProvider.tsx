@@ -14,9 +14,11 @@ type ConfirmOptions = {
     cancelText?: string;
     danger?: boolean;
 };
+type PromptOptions = { title: string; message: string; defaultValue?: string; placeholder?: string; confirmText?: string; cancelText?: string; required?: boolean; danger?: boolean };
 type ToastContextValue = {
     notify: (kind: ToastKind, message: string, title?: string) => void;
     confirm: (options: ConfirmOptions) => Promise<boolean>;
+    prompt: (options: PromptOptions) => Promise<string | null>;
 };
 const ToastContext = createContext<ToastContextValue | null>(null);
 let toastId = 0;
@@ -34,27 +36,32 @@ export function ToastProvider({ children }: {
     children: ReactNode;
 }) {
     const [toasts, setToasts] = useState<ToastItem[]>([]);
-    const [dialog, setDialog] = useState<(ConfirmOptions & {
-        resolve: (value: boolean) => void;
-    }) | null>(null);
-    const dialogResolver = useRef<((value: boolean) => void) | null>(null);
+    const [dialog, setDialog] = useState<({ mode: 'confirm' } & ConfirmOptions & { resolve: (value: boolean) => void }) | ({ mode: 'prompt' } & PromptOptions & { resolve: (value: string | null) => void }) | null>(null);
+    const [promptValue, setPromptValue] = useState('');
+    const dialogResolver = useRef<(() => void) | null>(null);
     const notify = useCallback((kind: ToastKind, message: string, title?: string) => {
         const id = ++toastId;
         setToasts(current => [...current, { id, kind, title: title || ({ success: 'Success', error: 'Something went wrong', warning: 'Please check', info: 'Information' }[kind]), message }]);
         window.setTimeout(() => setToasts(current => current.filter(item => item.id !== id)), 4200);
     }, []);
     const confirm = useCallback((options: ConfirmOptions) => new Promise<boolean>(resolve => {
-        if (dialogResolver.current)
-            dialogResolver.current(false);
-        dialogResolver.current = resolve;
-        setDialog({ ...options, resolve });
+        if (dialogResolver.current) dialogResolver.current();
+        dialogResolver.current = () => resolve(false);
+        setDialog({ ...options, mode: 'confirm', resolve });
     }), []);
-    const closeDialog = (answer: boolean) => {
-        dialogResolver.current?.(answer);
+    const prompt = useCallback((options: PromptOptions) => new Promise<string | null>(resolve => {
+        if (dialogResolver.current) dialogResolver.current();
+        setPromptValue(options.defaultValue || '');
+        dialogResolver.current = () => resolve(null);
+        setDialog({ ...options, mode: 'prompt', resolve });
+    }), []);
+    const closeDialog = (answer: boolean | string | null) => {
+        if (dialog?.mode === 'confirm') dialog.resolve(typeof answer === 'boolean' ? answer : false);
+        if (dialog?.mode === 'prompt') dialog.resolve(typeof answer === 'string' ? answer : null);
         dialogResolver.current = null;
         setDialog(null);
     };
-    return <ToastContext.Provider value={{ notify, confirm }}>
+    return <ToastContext.Provider value={{ notify, confirm, prompt }}>
     {children}
     <div aria-live="polite" aria-atomic="false" className="pointer-events-none fixed right-4 top-4 z-[100] flex w-[390px] max-w-[calc(100vw-2rem)] flex-col gap-3 sm:right-6 sm:top-6">
       {toasts.map(toast => {
@@ -68,12 +75,13 @@ export function ToastProvider({ children }: {
     </div>
     {dialog && <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/45 p-4 backdrop-blur-[2px]" role="presentation">
       <section role="alertdialog" aria-modal="true" aria-labelledby="app-confirm-title" aria-describedby="app-confirm-message" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-        <div className={`mb-4 grid h-11 w-11 place-items-center rounded-full text-lg font-black ${dialog.danger ? 'bg-rose-100 text-rose-700' : 'bg-violet-100 text-violet-700'}`}>{dialog.danger ? '!' : '?'}</div>
+        <div className={`mb-4 grid h-11 w-11 place-items-center rounded-full text-lg font-black ${dialog.danger ? 'bg-rose-100 text-rose-700' : 'bg-violet-100 text-violet-700'}`}>{dialog.danger ? '!' : dialog.mode === 'prompt' ? '↵' : '?'}</div>
         <h2 id="app-confirm-title" className="text-lg font-black text-slate-900">{dialog.title}</h2>
         <p id="app-confirm-message" className="mt-2 text-sm leading-6 text-slate-600">{dialog.message}</p>
+        {dialog.mode === 'prompt' && <input autoFocus value={promptValue} onChange={event => setPromptValue(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (!dialog.required || promptValue.trim())) closeDialog(promptValue); }} placeholder={dialog.placeholder || ''} className="mt-4 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"/>}
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button onClick={() => closeDialog(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">{dialog.cancelText || 'Cancel'}</button>
-          <button onClick={() => closeDialog(true)} className={`rounded-xl px-4 py-2.5 text-sm font-bold text-white ${dialog.danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-violet-600 hover:bg-violet-700'}`}>{dialog.confirmText || 'Confirm'}</button>
+          <button onClick={() => closeDialog(dialog.mode === 'prompt' ? null : false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">{dialog.cancelText || 'Cancel'}</button>
+          <button disabled={dialog.mode === 'prompt' && Boolean(dialog.required) && !promptValue.trim()} onClick={() => closeDialog(dialog.mode === 'prompt' ? promptValue : true)} className={`rounded-xl px-4 py-2.5 text-sm font-bold text-white ${dialog.danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-violet-600 hover:bg-violet-700'} disabled:opacity-50`}>{dialog.confirmText || (dialog.mode === 'prompt' ? 'Continue' : 'Confirm')}</button>
         </div>
       </section>
     </div>}

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useTransition } from 'react';
 import { Product } from '../../(public)/components/types/store';
 import ProductForm from './components/ProductForm';
 import { deleteProductAction, getProductsAction } from './actions';
+import { useToast } from '../../components/ToastProvider';
 
 const SESSION = { role: 'admin' as const, vendor_id: 'vendor_alpha' };
 const nav = ['Overview', 'Products', 'Giveaways'];
@@ -14,6 +15,7 @@ export default function DashboardPortal() {
   const [editingProduct, setEditingProduct] = useState<Product | undefined>();
   const [section, setSection] = useState('Products');
   const [isPending, startTransition] = useTransition();
+  const { confirm, notify } = useToast();
   useEffect(() => { void getProductsAction().then(setAllProducts); }, []);
   const filteredProducts = useMemo(() => SESSION.role === 'admin' ? allProducts : allProducts.filter(p => p.vendor_id === SESSION.vendor_id), [allProducts]);
 
@@ -25,11 +27,12 @@ export default function DashboardPortal() {
     setEditingProduct(undefined);
   };
 
-  const handleDelete = (id: string) => {
-    if (!confirm('Delete this product? This removes it from the storefront.')) return;
+  const handleDelete = async (id: string) => {
+    if (!await confirm({ title: 'Delete product?', message: 'This removes it from the storefront. This action cannot be undone.', confirmText: 'Delete product', danger: true })) return;
     startTransition(async () => {
       const result = await deleteProductAction(id);
-      if (!result.success) { alert('Delete failed'); return; }
+      if (!result.success) { notify('error', 'The product could not be deleted.', 'Delete failed'); return; }
+      notify('success', 'Product deleted from the storefront.', 'Product deleted');
       setAllProducts(prev => prev.filter(p => p.id !== id));
       if (editingProduct?.id === id) setEditingProduct(undefined);
     });

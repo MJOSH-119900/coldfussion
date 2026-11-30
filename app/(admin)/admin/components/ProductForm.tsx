@@ -1,11 +1,13 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Product } from '../../../(public)/components/types/store';
 import type { VendorProductAccess } from '../../../(public)/components/types/store';
 import { saveProductAction } from '../actions';
 import { useToast } from '../../../components/ToastProvider';
 import { optimizeProductImageInput } from '../../../../lib/image-optimizer';
 import { getProductSubcategories, isProductMainCategory, PRODUCT_MAIN_CATEGORIES } from '../../../../lib/product-categories';
+import { getUploadLimitsAction } from '../../../upload-settings/actions';
+import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../../../../lib/upload-limits';
 interface FormProps {
     currentVendorId: string;
     editProduct?: Product;
@@ -19,6 +21,9 @@ interface FormProps {
 export default function ProductForm({ currentVendorId, editProduct, products, onSuccess, onCancel, isAdmin = false, vendorProductAccess, preferredRequestId }: FormProps) {
     const [loading, setLoading] = useState(false);
     const [selectedCount, setSelectedCount] = useState(0);
+    const [sizeVariants, setSizeVariants] = useState((editProduct?.size_prices || []).map(item => ({ size: item.size, price: String(item.price), conventional_size: item.conventional_size || '', compare_at_price: item.compare_at_price == null ? '' : String(item.compare_at_price) })));
+    const [uploadLimits, setUploadLimits] = useState<UploadLimits>(DEFAULT_UPLOAD_LIMITS);
+    const imageInputRef = useRef<HTMLInputElement>(null);
     const [selectedCategory, setSelectedCategory] = useState(editProduct?.category || vendorProductAccess?.allowed_categories?.[0] || '');
     const [selectedSubcategory, setSelectedSubcategory] = useState(editProduct?.subcategory || vendorProductAccess?.subcategory || '');
     const [selectedBrand, setSelectedBrand] = useState(editProduct?.brand || vendorProductAccess?.category_brands?.[editProduct?.category || vendorProductAccess?.allowed_categories?.[0] || '']?.[0] || 'Unbranded');
@@ -34,8 +39,17 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     const [title, setTitle] = useState(editProduct?.title || initialRequest?.product_name || '');
     const [description, setDescription] = useState(editProduct?.description || initialRequest?.product_description || '');
     const { notify } = useToast();
+    useEffect(() => { void getUploadLimitsAction().then(setUploadLimits).catch(() => undefined); }, []);
     const planEnabled = Boolean(vendorProductAccess?.plan_enabled);
+    const sizesRequired = (selectedCategory === 'Fashion and Apparel' && ['Men', 'Women', 'Kids', 'Shoes', 'Traditional Wear', 'Sportswear'].includes(selectedSubcategory)) || Boolean(editProduct?.size_prices?.length && selectedCategory === editProduct.category && selectedSubcategory === (editProduct.subcategory || ''));
     const allowedBrandsForCategory = vendorProductAccess?.category_brands?.[selectedCategory] || vendorProductAccess?.allowed_brands || [];
+    const prepareImages = async (input: HTMLInputElement) => {
+        setSelectedCount(-1);
+        input.disabled = true;
+        try { const files = await optimizeProductImageInput(input); setSelectedCount(files.length); }
+        catch (error) { input.value = ''; setSelectedCount(0); notify('error', error instanceof Error ? error.message : 'Could not optimize the selected images.', 'Image preparation failed'); }
+        finally { input.disabled = false; }
+    };
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         const formElement = e.currentTarget;
@@ -97,11 +111,12 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
       <div><label className="mb-1 block text-sm font-semibold text-slate-700">Previous price for all sizes (₦)</label><input min="0" step="0.01" type="number" name="compare_at_price" defaultValue={editProduct?.compare_at_price ?? ''} placeholder="Optional — applies to all sizes" className="w-full rounded-lg border px-3 py-2"/><p className="mt-1 text-xs text-slate-500">This is the default slash price for every size. A previous price after a semicolon below overrides it for that size only.</p></div>
     </div>
     <div><label className="mb-1 block text-sm font-semibold text-slate-700">Brand</label>{planEnabled && allowedBrandsForCategory.length ? <select required name="brand" value={allowedBrandsForCategory.includes(selectedBrand) ? selectedBrand : allowedBrandsForCategory[0]} onChange={event => setSelectedBrand(event.target.value)} className="w-full rounded-lg border bg-white px-3 py-2">{allowedBrandsForCategory.map(value => <option key={value}>{value}</option>)}</select> : <input required maxLength={80} name="brand" defaultValue={editProduct?.brand || 'Unbranded'} placeholder="Brand name or Unbranded" className="w-full rounded-lg border px-3 py-2"/>}</div>
-    <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-4">
-      <label className="mb-1 block text-sm font-bold text-slate-800">Custom sizes and prices (optional)</label>
-      <p className="mb-2 text-xs leading-5 text-slate-600">Add up to 20 sizes, one per line. The main previous-price field applies to all sizes. Add a previous price after a semicolon to override it for that size only. Format: <strong>Size = Price | Equivalent; Previous price</strong>. For example, with a main previous price of 8000, S = 5000; 6500 gives S its own 6500 previous price, while M = 7000 keeps the main 8000 previous price.</p>
-      <textarea name="size_prices_text" rows={5} defaultValue={(editProduct?.size_prices || []).map(v => `${v.size} = ${v.price}${v.conventional_size ? ` | ${v.conventional_size}` : ''}${v.compare_at_price ? `; ${v.compare_at_price}` : ''}`).join('\n')} placeholder={'S = 5000; 6500\nM = 7000\nXL = 8000'} className="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm" />
-    </div>
+    {sizesRequired && <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-800">Size and price options</h3><p className="mt-1 text-xs leading-5 text-slate-600">Add each available size and its selling price. Shoppers choose a size before adding this product to their cart.</p></div><button type="button" onClick={() => setSizeVariants(items => items.length < 20 ? [...items, { size: '', price: '', conventional_size: '', compare_at_price: '' }] : items)} disabled={sizeVariants.length >= 20} className="rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-bold text-violet-800 disabled:opacity-50">+ Add size</button></div>
+      <input type="hidden" name="size_prices_text" value={sizeVariants.filter(item => item.size.trim() && item.price.trim()).map(item => `${item.size.trim()} = ${item.price}${item.conventional_size ? ` | ${item.conventional_size}` : ''}${item.compare_at_price ? `; ${item.compare_at_price}` : ''}`).join('\n')}/>
+      {sizeVariants.map((item, index) => <div key={index} className="mt-3 grid grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"><label className="text-xs font-semibold text-slate-600">Size<input aria-label={`Size ${index + 1}`} maxLength={50} value={item.size} onChange={event => setSizeVariants(items => items.map((variant, i) => i === index ? { ...variant, size: event.target.value } : variant))} placeholder="e.g. M or 42" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"/></label><label className="text-xs font-semibold text-slate-600">Price (₦)<input aria-label={`Price for size ${item.size || index + 1}`} type="number" min="0" step="0.01" value={item.price} onChange={event => setSizeVariants(items => items.map((variant, i) => i === index ? { ...variant, price: event.target.value } : variant))} placeholder="Selling price" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"/></label><label className="text-xs font-semibold text-slate-600">Previous price<input aria-label={`Previous price for size ${item.size || index + 1}`} type="number" min="0" step="0.01" value={item.compare_at_price} onChange={event => setSizeVariants(items => items.map((variant, i) => i === index ? { ...variant, compare_at_price: event.target.value } : variant))} placeholder="Optional" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"/></label><button type="button" aria-label={`Remove size ${item.size || index + 1}`} onClick={() => setSizeVariants(items => items.filter((_, i) => i !== index))} className="rounded-lg px-3 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50">Remove</button></div>)}
+      {!sizeVariants.length && <p className="mt-3 rounded-lg border border-dashed bg-white p-3 text-xs text-slate-500">No size options yet. Add one row for each available size.</p>}
+    </div>}
 
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {vendorProductAccess && !planEnabled
@@ -122,13 +137,17 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     </div>
 
     <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
-      <label className="mb-1 block text-sm font-bold text-slate-800">Product photos (up to 3)</label>
-      <p className="mb-3 text-xs text-slate-500">The first image is the main listing image. Upload up to 3 pictures. Supported files: JPG, JPEG, PNG, WEBP, GIF or AVIF. Use the original picture file, not a web-page link, PDF, HEIC or SVG.</p>
+      <label className="mb-1 block text-sm font-bold text-slate-800">Product photos (up to {vendorProductAccess?.max_product_images || 3})</label>
+      <p className="mb-3 text-xs text-slate-500">The first image is the main listing image. Upload up to {vendorProductAccess?.max_product_images || 3} pictures. Supported files: JPG, JPEG, PNG, WEBP, GIF or AVIF. Use the original picture file, not a web-page link, PDF, HEIC or SVG.</p>
       {!isAdmin && <p className="mb-3 rounded-lg border border-violet-100 bg-violet-50 px-3 py-2 text-xs leading-5 text-violet-900">Photo tip: Use sharp, well-lit pictures of the actual item, with a clean background and a few helpful angles. Quality photos can build trust and attract more buyers.</p>}
       {selectedRequest?.product_image && <div className="mb-3"><p className="mb-2 text-xs font-semibold text-violet-800">The approved request image will be used for this product.</p><img src={selectedRequest.product_image} alt={`Approved image for ${selectedRequest.product_name}`} className="h-24 w-24 rounded-lg border object-cover"/></div>}
-      <input type="file" name="image_files" disabled={Boolean(selectedRequest?.product_image)} accept="image/jpeg,image/png,image/webp" multiple onChange={async e => { const input = e.currentTarget; setSelectedCount(-1); input.disabled = true; try { const files = await optimizeProductImageInput(input); setSelectedCount(files.length); } catch (error) { input.value = ''; setSelectedCount(0); notify('error', error instanceof Error ? error.message : 'Could not optimize the selected images.', 'Image preparation failed'); } finally { input.disabled = false; } }} className="w-full text-sm"/>
-      <p className="mt-2 text-xs text-slate-500">{selectedRequest?.product_image ? 'The approved request image is fixed to this product permission.' : selectedCount < 0 ? 'Compressing selected images…' : selectedCount ? `${selectedCount} WebP image(s) selected · max 800px and 70 KB each` : editProduct ? `${editProduct.images?.length || 0} current image(s)` : 'JPG, PNG, or WebP images are converted to WebP, resized to at most 800px, and limited to 70 KB each.'}</p>
-      {editProduct?.images?.length ? <div className="mt-3 flex flex-wrap gap-2">{editProduct.images.slice(0, 3).map((src, i) => <img key={`${src}-${i}`} src={src} alt={`Current product image ${i + 1}`} className="h-14 w-14 rounded-lg border object-cover"/>)}</div> : null}
+      <div onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const input = imageInputRef.current; if (!input || selectedRequest?.product_image) return; const transfer = new DataTransfer(); Array.from(event.dataTransfer.files).forEach(file => transfer.items.add(file)); input.files = transfer.files; void prepareImages(input); }} className="rounded-xl border-2 border-dashed border-violet-300 bg-white p-5 text-center transition hover:border-violet-500 hover:bg-violet-50/50">
+        <span aria-hidden="true" className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-xl text-violet-800">↑</span>
+        <p className="text-sm font-bold text-slate-800">Drop product photos here</p><p className="mt-1 text-xs text-slate-500">or choose images from your device</p>
+        <input ref={imageInputRef} type="file" name="image_files" data-max-files={vendorProductAccess?.max_product_images || 3} disabled={Boolean(selectedRequest?.product_image)} accept="image/jpeg,image/png,image/webp" multiple onChange={event => void prepareImages(event.currentTarget)} className="mx-auto mt-3 block max-w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-violet-700 file:px-4 file:py-2 file:font-bold file:text-white hover:file:bg-violet-800"/>
+      </div>
+      <p className="mt-2 text-xs text-slate-600">{selectedRequest?.product_image ? 'The approved request image is fixed to this product permission.' : selectedCount < 0 ? 'Compressing and checking image sizes…' : selectedCount ? `${selectedCount} WebP image(s) ready to upload.` : editProduct ? `${editProduct.images?.length || 0} current image(s). New images replace the gallery.` : 'JPG, PNG or WebP · maximum 800 px · '}{!selectedRequest?.product_image && <>Allowed per image: {formatUploadLimit(uploadLimits.minimum_kb)}–{formatUploadLimit(uploadLimits.maximum_kb)}. Images are compressed before upload.</>}</p>
+      {editProduct?.images?.length ? <div className="mt-3 flex flex-wrap gap-2">{editProduct.images.slice(0, vendorProductAccess?.max_product_images || 3).map((src, i) => <img key={`${src}-${i}`} src={src} alt={`Current product image ${i + 1}`} className="h-14 w-14 rounded-lg border object-cover"/>)}</div> : null}
     </div>
 
     <div className="space-y-3 rounded-xl border border-slate-200 p-4">

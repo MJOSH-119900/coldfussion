@@ -7,6 +7,7 @@ import { prisma } from '../../../server/db';
 import { Prisma } from '../../../generated/prisma/client';
 import { createSupabaseServerClient, getAuthCallbackUrl } from '../../../server/supabase';
 import { createSupabaseAdminClient } from '../../../server/supabase-admin';
+import { readJson } from '../../../lib/json-store';
 
 const ADMIN_SETUP_COLLECTION = 'system_flags';
 const ADMIN_SETUP_RECORD = 'first_admin_registration';
@@ -45,6 +46,9 @@ export async function adminRegistrationStatusAction() {
 }
 
 export async function registerAdminAction(data: FormData) {
+    const emailSettings = await readJson<Record<string, unknown>>('site_settings.json', {});
+    if (emailSettings.email_notifications_enabled === false)
+        return { success: false, error: 'Email notifications are disabled. Enable them before creating the administrator account.' };
     const setupToken = String(data.get('setup_token') || '').trim();
     const expectedSetupToken = process.env.FUSSION_ADMIN_SETUP_TOKEN;
     if (!expectedSetupToken || expectedSetupToken.length < 32)

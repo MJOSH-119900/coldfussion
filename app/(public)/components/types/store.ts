@@ -69,6 +69,8 @@ export interface VendorProductAccess {
     allowed_brands?: string[] | null;
     category_brands?: Record<string, string[]> | null;
     subscription_expires_at?: string | null;
+    subscription_plan?: string | null;
+    max_product_images?: number | null;
 }
 export interface VendorAdminProductAudit {
     id: string;
@@ -83,6 +85,7 @@ export interface VendorAdminOverview {
     username?: string;
     business_name: string;
     email: string;
+    whatsapp_number?: string;
     status: string;
     access_days?: number;
     access_expires_at?: string;
