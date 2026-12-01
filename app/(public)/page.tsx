@@ -7,6 +7,7 @@ import { getBrandSettings } from '../../lib/branding';
 import { getOwnerAbout } from '../../lib/about';
 import { isVendorAccessActive } from '../../lib/vendor-onboarding';
 import { getFairProductsAction } from './components/public-actions';
+import { ADMIN_STORE_VENDOR_ID } from '../../lib/latest-products';
 export default function PublicStorefront() { return <Suspense fallback={<main className="min-h-screen p-8 text-center"><p className="font-semibold">Loading storefront...</p></main>}><StorefrontContent /></Suspense>; }
 async function StorefrontContent() {
     const [products, orders, analytics, vendors, bannerSettings, brand, ownerAbout, fairPage] = await Promise.all([
@@ -22,9 +23,9 @@ async function StorefrontContent() {
     const sold = new Map<string, number>();
     orders.filter(o => o.status === 'Sold').forEach(o => o.items.forEach((i: any) => sold.set(i.product_id, (sold.get(i.product_id) || 0) + i.quantity)));
     const now = Date.now();
-    const activeVendorIds = new Set(vendors.filter(vendor => fairPage.success
+    const activeVendorIds = new Set([...vendors.filter(vendor => fairPage.success
         ? ['approved', 'active'].includes(String(vendor.status || '')) && vendor.subscription_status === 'active' && Date.parse(String(vendor.subscription_expires_at || '')) > now
-        : isVendorAccessActive(vendor)).map(vendor => vendor.vendor_id));
+        : isVendorAccessActive(vendor)).map(vendor => vendor.vendor_id), ADMIN_STORE_VENDOR_ID]);
     const vendorsById = new Map(vendors.map(vendor => [vendor.vendor_id, vendor]));
     const rawEnriched = products.filter(product => activeVendorIds.has(product.vendor_id)).map(product => {
         const vendor = vendorsById.get(product.vendor_id);

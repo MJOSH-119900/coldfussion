@@ -5,6 +5,16 @@ import { getBrandSettings } from '../../../lib/branding';
 import { submitCustomerInquiry, submitProductFeedback } from '../../../lib/customer-content';
 import { isVendorSubscriptionActive } from '../../../lib/vendor-onboarding';
 import { createSupabaseServerClient } from '../../../server/supabase';
+import type { StoreNotification } from '../../../lib/notification-types';
+import { productSearchGroups } from '../../../lib/product-categories';
+import { normalizeLatestProducts } from '../../../lib/latest-products';
+import { ADMIN_STORE_VENDOR_ID } from '../../../lib/latest-products';
+
+export async function getStorefrontNotificationsAction(): Promise<StoreNotification[]> {
+    const settings = await readJson<Record<string, unknown>>('site_settings.json', {});
+    return (Array.isArray(settings.store_notifications) ? settings.store_notifications as StoreNotification[] : [])
+        .filter(item => item.audience === 'customers' || item.audience === 'all');
+}
 
 export type FairProductFilters = {
     filter_category?: string | null;
@@ -23,15 +33,36 @@ export async function getFairProductsAction(filters: FairProductFilters = {}) {
     const search = String(filters.search_query || '').trim().slice(0, 120) || null;
     try {
         const supabase = await createSupabaseServerClient();
-        const { data, error } = await supabase.rpc('get_fair_products', {
-            filter_category: category,
-            filter_brand: brand,
-            search_query: search,
-            page_limit: pageLimit,
-            page_offset: pageOffset,
-        });
-        if (error) return { success: false as const, error: 'Fair product discovery is not available yet.' };
-        const products: Product[] = (data || []).map((raw: Record<string, unknown>) => ({
+        const searchGroups: Array<Array<string | null>> = search ? productSearchGroups(search) : [[null]];
+        const pageFetchLimit = search ? 100 : pageLimit;
+        const searchResults = await Promise.all(searchGroups.map(async alternatives => {
+            const variants = await Promise.all(alternatives.map(term => supabase.rpc('get_fair_products', {
+                filter_category: category,
+                filter_brand: brand,
+                search_query: term,
+                page_limit: pageFetchLimit,
+                page_offset: search ? 0 : pageOffset,
+            })));
+            const failed = variants.find(result => result.error);
+            if (failed?.error) throw failed.error;
+            const rows = new Map<string, Record<string, unknown>>();
+            for (const result of variants) {
+                for (const row of result.data || []) rows.set(String(row.id || ''), row as Record<string, unknown>);
+            }
+            return [...rows.values()];
+        }));
+        let data: Record<string, unknown>[];
+        let searchTotal = 0;
+        if (search) {
+            const commonIds = searchResults.slice(1).map(rows => new Set(rows.map(row => String(row.id || ''))));
+            const matchingRows = searchResults[0].filter(row => commonIds.every(ids => ids.has(String(row.id || ''))));
+            searchTotal = matchingRows.length;
+            data = matchingRows;
+            data = data.slice(pageOffset, pageOffset + pageLimit);
+        } else {
+            data = searchResults[0];
+        }
+        const rpcProducts: Product[] = normalizeLatestProducts(data.map((raw: Record<string, unknown>) => ({
             id: String(raw.id || ''),
             vendor_id: String(raw.vendor_id || ''),
             title: String(raw.title || ''),
@@ -62,8 +93,43 @@ export async function getFairProductsAction(filters: FairProductFilters = {}) {
             vendor_item_rank: raw.vendor_item_rank == null ? undefined : Number(raw.vendor_item_rank),
             related_products_mode: raw.related_products_mode == null ? undefined : String(raw.related_products_mode) as Product['related_products_mode'],
             related_product_ids: Array.isArray(raw.related_product_ids) ? raw.related_product_ids.map(String) : [],
-        }));
-        return { success: true as const, products, has_more: products.length === pageLimit };
+        })));
+        const storedProducts = pageOffset === 0
+            ? await readJson<Product[]>('products.json', [])
+            : [];
+        const adminProducts = storedProducts
+            .filter(product => product.vendor_id === ADMIN_STORE_VENDOR_ID)
+            .filter(product => category === null || product.category === category)
+            .filter(product => brand === null || (product.brand || 'Unbranded') === brand)
+            .filter(product => !search || [
+                product.title,
+                product.description,
+                product.category,
+                product.subcategory,
+                product.brand,
+                product.location,
+                ...(product.tags || []),
+            ].filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase()));
+        const combined = [...normalizeLatestProducts(adminProducts), ...rpcProducts];
+        const uniqueCombined: Product[] = [];
+        const combinedIds = new Set<string>();
+        for (const product of combined) {
+            if (combinedIds.has(product.id)) continue;
+            combinedIds.add(product.id);
+            uniqueCombined.push(product);
+        }
+        const products = search
+            ? uniqueCombined.slice(0, pageLimit)
+            : pageOffset === 0
+                ? uniqueCombined.slice(0, pageLimit)
+                : rpcProducts.slice(0, pageLimit);
+        const searchTotalCombined = search ? uniqueCombined.length : 0;
+        const hasMore = search
+            ? searchTotalCombined > pageOffset + pageLimit
+            : pageOffset === 0
+                ? uniqueCombined.length > pageLimit || rpcProducts.length === pageLimit
+                : rpcProducts.length === pageLimit;
+        return { success: true as const, products, has_more: hasMore };
     } catch (error) {
         console.error('Could not load fair product discovery:', error);
         return { success: false as const, error: 'Fair product discovery is not available yet.' };
@@ -73,7 +139,10 @@ export async function getFairProductsAction(filters: FairProductFilters = {}) {
 /** Public storefront read only. No admin/vendor session is required. */
 export async function getPublicProductsAction() {
     const [products, vendors, brand] = await Promise.all([readJson<Product[]>('products.json', []), readJson<any[]>('vendors.json', []), getBrandSettings()]);
-    const activeVendorIds = new Set(vendors.filter(isVendorSubscriptionActive).map(vendor => vendor.vendor_id));
+    const activeVendorIds = new Set([
+        ...vendors.filter(isVendorSubscriptionActive).map(vendor => vendor.vendor_id),
+        ADMIN_STORE_VENDOR_ID,
+    ]);
     return products.filter(product => activeVendorIds.has(product.vendor_id)).map(p => { const vendor = vendors.find(v => v.vendor_id === p.vendor_id); return { ...p, vendor_business_name: vendor?.business_name || `${brand.companyName} seller`, vendor_whatsapp: vendor?.whatsapp_number || p.vendor_whatsapp || '' }; });
 }
 

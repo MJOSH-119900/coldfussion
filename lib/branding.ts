@@ -3,6 +3,7 @@ import { uploadStoreAsset, deleteStoreAsset, deleteStoreAssetIfUnused } from '..
 import { getUploadLimits } from './upload-limits-server';
 import type { BrandSettings } from '../app/(public)/components/types/store';
 import { readJson, updateJson } from './json-store';
+import { normalizeStorefrontTheme } from './storefront-theme';
 
 const DEFAULT_BRAND: BrandSettings = { companyName: 'Fussion', logo: '' };
 
@@ -15,6 +16,7 @@ export async function getBrandSettings(): Promise<BrandSettings> {
         logo: typeof settings.company_logo === 'string' && settings.company_logo.startsWith('/uploads/branding/')
             ? settings.company_logo
             : DEFAULT_BRAND.logo,
+        theme: normalizeStorefrontTheme(settings.storefront_theme),
     };
 }
 
@@ -67,5 +69,5 @@ export async function saveBrandSettings(companyName: string, file?: File, remove
         }
     }
 
-    return { companyName: normalizedName, logo };
+    return { companyName: normalizedName, logo, theme: current.theme };
 }

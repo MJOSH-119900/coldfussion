@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { getVendorApplicationSettingsAction, registerVendorAction, requestVendorWhatsAppSetupLinkAction } from '../../(admin)/admin/actions';
 import { useToast } from '../../components/ToastProvider';
@@ -16,7 +17,8 @@ const businessFields = [
     { name: 'username', label: 'Username', type: 'text', placeholder: 'Choose a seller name', autoComplete: 'username' },
     { name: 'business_name', label: 'Business name', type: 'text', placeholder: 'Your store or business name', autoComplete: 'organization' },
     { name: 'owner_name', label: 'Owner full name', type: 'text', placeholder: 'Name of the primary contact', autoComplete: 'name' },
-    { name: 'email', label: 'Email address', type: 'email', placeholder: 'you@example.com', autoComplete: 'email' },
+    { name: 'email_username', label: 'Gmail username', type: 'text', placeholder: 'yourname', autoComplete: 'off' },
+    { name: 'confirm_email_username', label: 'Re-enter Gmail username', type: 'text', placeholder: 'Enter the same name again', autoComplete: 'off' },
     { name: 'whatsapp_number', label: 'WhatsApp number', type: 'tel', placeholder: 'Include your country code', autoComplete: 'tel' },
     { name: 'business_address', label: 'Business address', type: 'text', placeholder: 'City and business location', autoComplete: 'street-address' },
 ] as const;
@@ -24,6 +26,7 @@ const businessFields = [
 const fieldClass = 'mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-100';
 
 export default function VendorRegister() {
+    const router = useRouter();
     const { notify } = useToast();
     const { brand } = useBranding();
     const [pending, setPending] = useState(false);
@@ -43,6 +46,7 @@ export default function VendorRegister() {
     const [logoStatus, setLogoStatus] = useState('');
     const [onboardingSettings, setOnboardingSettings] = useState<VendorOnboardingSettings>(DEFAULT_VENDOR_ONBOARDING_SETTINGS);
     const [settingsLoaded, setSettingsLoaded] = useState(false);
+    const [emailNotificationsEnabled, setEmailNotificationsEnabled] = useState(true);
     const [mainCategory, setMainCategory] = useState('');
     const [subcategory, setSubcategory] = useState('');
     const subcategories = getProductSubcategories(mainCategory);
@@ -52,18 +56,26 @@ export default function VendorRegister() {
         const timer = window.setInterval(() => setSetupCountdown(value => {
             if (value <= 1) {
                 window.clearInterval(timer);
-                window.location.assign(setupLink);
+                const destination = new URL(setupLink, window.location.origin);
+                if (destination.origin === window.location.origin) {
+                    router.push(`${destination.pathname}${destination.search}${destination.hash}`);
+                } else {
+                    window.location.assign(destination.toString());
+                }
                 return 0;
             }
             return value - 1;
         }), 1000);
         return () => window.clearInterval(timer);
-    }, [setupLink]);
+    }, [setupLink, router]);
 
     useEffect(() => {
         let active = true;
         void getVendorApplicationSettingsAction().then(settings => {
-            if (active) setOnboardingSettings(settings);
+            if (active) {
+                setOnboardingSettings(settings);
+                setEmailNotificationsEnabled(settings.email_notifications_enabled !== false);
+            }
         }).catch(error => {
             console.error('Could not load vendor application instructions:', error);
         }).finally(() => {
@@ -94,7 +106,7 @@ export default function VendorRegister() {
             setInvitationSent(Boolean(result.invitationSent));
             setSetupLink(result.setupLink || '');
             setSetupCountdown(10);
-            setApplicationEmail(String(new FormData(form).get('email') || ''));
+            setApplicationEmail(`${String(new FormData(form).get('email_username') || '').trim()}@gmail.com`);
             notify('success', 'Your seller application is waiting for admin approval.', 'Application submitted');
         }
         catch (err) {
@@ -171,9 +183,11 @@ export default function VendorRegister() {
                   <p className="mt-1 text-sm text-slate-500">Use accurate contact details so the admin can review your application.</p>
                 </div>
                 <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-                  {businessFields.map(field => <label key={field.name} className="block text-sm font-bold text-slate-700">
+                  {businessFields.filter(field => field.name !== 'confirm_email_username' || !emailNotificationsEnabled).map(field => <label key={field.name} className="block text-sm font-bold text-slate-700">
                     {field.label}
-                    <input required name={field.name} type={field.type} placeholder={field.placeholder} autoComplete={field.autoComplete} className={fieldClass}/>
+                    {field.name === 'email_username' || field.name === 'confirm_email_username'
+                      ? <><div className="mt-2 flex overflow-hidden rounded-xl border border-slate-200 bg-slate-50 focus-within:border-violet-500 focus-within:ring-4 focus-within:ring-violet-100"><input required name={field.name} type="text" minLength={6} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9.]{4,28}[A-Za-z0-9]" title="Use 6 to 30 Gmail username characters: letters, numbers, and periods. Do not use consecutive periods." placeholder={field.placeholder} autoComplete={field.autoComplete} className="min-w-0 flex-1 bg-transparent px-4 py-3 text-slate-900 outline-none placeholder:text-slate-400"/><span className="flex items-center border-l border-slate-200 bg-violet-50 px-3 text-sm font-bold text-violet-800">@gmail.com</span></div>{field.name === 'email_username' && !emailNotificationsEnabled && <span className="mt-1 block text-xs font-normal leading-5 text-amber-800">Email messages are paused. Enter a Gmail inbox you can access. Re-entering the username catches typos but cannot confirm inbox ownership.</span>}</>
+                      : <input required name={field.name} type={field.type} placeholder={field.placeholder} autoComplete={field.autoComplete} className={fieldClass}/>}
                   </label>)}
                 </div>
                 <label className="mt-5 block text-sm font-bold text-slate-700">
@@ -241,7 +255,7 @@ export default function VendorRegister() {
 
               <section aria-labelledby="seller-security-heading" className="border-t border-slate-100 pt-8">
                 <h2 id="seller-security-heading" className="text-lg font-black text-slate-900">What happens next</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-600">We email you a secure account setup link after submission. Set your password, then wait for the admin to verify your documents and any payment and activate your account.</p>
+                <p className="mt-2 text-sm leading-6 text-slate-600">{emailNotificationsEnabled ? 'We email you a secure account setup link after submission. Set your password, then wait for the admin to verify your documents and any payment and activate your account.' : 'Email messages are paused. Use a Gmail inbox you can access; your email is used as your sign-in address. We can check for typing errors, but cannot verify inbox ownership while email delivery is off. Contact the admin through the listed support or WhatsApp channel if you need help with account access.'}</p>
               </section>
 
               <section aria-labelledby="seller-logo-heading" className="border-t border-slate-100 pt-8">

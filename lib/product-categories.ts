@@ -1,6 +1,7 @@
 export const PRODUCT_CATEGORIES = {
     'Fashion and Apparel': [
-        'Men', 'Women', 'Kids', 'Shoes', 'Bags and Accessories', 'Jewelry and Watches',
+        'Men', 'Women', 'Kids', 'Shoes', 'Shoes - Men', 'Shoes - Women', 'Shoes - Kids', 'Shoes - Unisex',
+        'Bags and Accessories', 'Jewelry and Watches',
         'Traditional Wear', 'Sportswear', 'Other',
     ],
     'Electronics and Technology': [
@@ -36,6 +37,48 @@ export type ProductMainCategory = keyof typeof PRODUCT_CATEGORIES;
 
 export const PRODUCT_MAIN_CATEGORIES = Object.keys(PRODUCT_CATEGORIES) as ProductMainCategory[];
 export const OTHER_SUBCATEGORY_PREFIX = 'Other: ';
+
+const PRODUCT_SEARCH_SYNONYMS: Record<string, string[]> = {
+    laptop: ['laptop', 'laptops', 'notebook', 'notebooks', 'computer', 'computers'],
+    laptops: ['laptop', 'laptops', 'notebook', 'notebooks', 'computer', 'computers'],
+    notebook: ['notebook', 'notebooks', 'laptop', 'laptops', 'computer', 'computers'],
+    notebooks: ['notebook', 'notebooks', 'laptop', 'laptops', 'computer', 'computers'],
+    computer: ['computer', 'computers', 'laptop', 'laptops', 'notebook', 'notebooks'],
+    computers: ['computer', 'computers', 'laptop', 'laptops', 'notebook', 'notebooks'],
+    pc: ['pc', 'computer', 'computers', 'laptop', 'laptops'],
+    accessory: ['accessory', 'accessories', 'accessories'],
+    accessories: ['accessories', 'accessory'],
+    clothing: ['clothing', 'apparel', 'fashion', 'clothes'],
+    apparel: ['apparel', 'clothing', 'fashion', 'clothes'],
+    phone: ['phone', 'phones', 'mobile', 'mobiles', 'smartphone', 'smartphones'],
+    phones: ['phone', 'phones', 'mobile', 'mobiles', 'smartphone', 'smartphones'],
+    mobile: ['mobile', 'mobiles', 'phone', 'phones', 'smartphone', 'smartphones'],
+    smartphone: ['smartphone', 'smartphones', 'phone', 'phones', 'mobile', 'mobiles'],
+    shoe: ['shoe', 'shoes', 'sneaker', 'sneakers', 'footwear'],
+    shoes: ['shoe', 'shoes', 'sneaker', 'sneakers', 'footwear'],
+    sneaker: ['sneaker', 'sneakers', 'shoe', 'shoes', 'footwear'],
+    sneakers: ['sneaker', 'sneakers', 'shoe', 'shoes', 'footwear'],
+    tv: ['tv', 'television', 'televisions'],
+    television: ['television', 'televisions', 'tv'],
+};
+
+const PRODUCT_SEARCH_STOP_WORDS = new Set(['a', 'an', 'and', 'for', 'from', 'in', 'of', 'on', 'or', 'the', 'to', 'with']);
+
+export function productSearchAlternatives(term: string) {
+    const normalized = term.trim().toLowerCase();
+    return PRODUCT_SEARCH_SYNONYMS[normalized] || [normalized];
+}
+
+export function productSearchGroups(query: string) {
+    const tokens = query.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) || [];
+    const meaningful = [...new Set(tokens.filter(token => token.length > 1 && !PRODUCT_SEARCH_STOP_WORDS.has(token)))].slice(0, 6);
+    return (meaningful.length ? meaningful : [query.trim().toLowerCase()]).map(productSearchAlternatives);
+}
+
+export function matchesProductSearch(query: string, content: string) {
+    const searchable = content.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, ' ');
+    return productSearchGroups(query).every(group => group.some(term => searchable.includes(term)));
+}
 
 const LEGACY_CATEGORY_MAP: Record<string, ProductMainCategory> = {
     fashion: 'Fashion and Apparel',

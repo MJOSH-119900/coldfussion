@@ -1,6 +1,6 @@
 'use server';
 import path from 'path';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { getSession, requireAdmin, requireSuperAdmin, requireVendor } from '../../../lib/auth';
 import { nextId, readJson, updateJson, updateProductsAtomically, writeJson } from '../../../lib/json-store';
@@ -9,6 +9,7 @@ import { deleteMusicTrack, getMusicTracks, getMusicSettings, saveMusicTrack, set
 import { getBannerSettings, removeBanner, saveBanner, saveBannerInterval } from '../../../lib/banners';
 import type { BannerIntervalUnit, BannerSettings } from '../../(public)/components/types/store';
 import { getBrandSettings, saveBrandSettings } from '../../../lib/branding';
+import { saveStorefrontTheme } from '../../../lib/storefront-theme';
 import { getOwnerAbout, saveOwnerAbout } from '../../../lib/about';
 import { getAdminCustomerContent, getAdminCustomerContentCount, markCustomerInquiryRead, moderateProductFeedback, removeProductFeedback } from '../../../lib/customer-content';
 import { getUpgradeAnnouncement, saveUpgradeAnnouncement } from '../../../lib/announcements';
@@ -25,6 +26,9 @@ import { checkPasswordAgainstBreaches } from '../../../lib/password-security';
 import { getPasswordPolicyError } from '../../../lib/password-policy';
 import { normalizeVendorPricing, vendorPriceFor, type VendorAddonKey, type VendorPlanKey } from '../../../lib/vendor-pricing';
 import { getUploadLimits } from '../../../lib/upload-limits-server';
+import type { NotificationAudience, StoreNotification } from '../../../lib/notification-types';
+import type { SupportSettings } from '../../../lib/support-types';
+import { normalizeLatestProducts } from '../../../lib/latest-products';
 const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 async function readVendorPricing() {
@@ -142,6 +146,75 @@ export async function saveEmailNotificationsEnabledAction(enabled: boolean) {
     revalidatePath('/admin');
     revalidatePath('/vendor/register');
     return { success: true, enabled: Boolean(enabled) };
+}
+
+export async function getAdminNotificationsAction(): Promise<StoreNotification[]> {
+    await requireAdmin();
+    const settings = await readJson<Record<string, unknown>>('site_settings.json', {});
+    return Array.isArray(settings.store_notifications) ? settings.store_notifications as StoreNotification[] : [];
+}
+
+export async function createStoreNotificationAction(input: { title: string; message: string; audience: NotificationAudience }) {
+    await requireAdmin();
+    const title = String(input?.title || '').trim().slice(0, 100);
+    const message = String(input?.message || '').trim().slice(0, 2000);
+    const audience = input?.audience;
+    if (!title || !message) return { success: false as const, error: 'Add a title and notification message.' };
+    if (!['customers', 'vendors', 'all'].includes(audience)) return { success: false as const, error: 'Choose customers, vendors, or everyone.' };
+    const notification: StoreNotification = { id: randomUUID(), title, message, audience, created_at: new Date().toISOString() };
+    await updateJson<Record<string, unknown>>('site_settings.json', current => ({
+        ...current,
+        store_notifications: [notification, ...(Array.isArray(current.store_notifications) ? current.store_notifications as StoreNotification[] : [])].slice(0, 100),
+    }), {});
+    revalidatePath('/');
+    revalidatePath('/vendor/dashboard');
+    revalidatePath('/admin');
+    return { success: true as const, notification };
+}
+
+export async function deleteStoreNotificationAction(id: string) {
+    await requireAdmin();
+    await updateJson<Record<string, unknown>>('site_settings.json', current => ({
+        ...current,
+        store_notifications: (Array.isArray(current.store_notifications) ? current.store_notifications as StoreNotification[] : []).filter(item => item.id !== id),
+    }), {});
+    revalidatePath('/');
+    revalidatePath('/vendor/dashboard');
+    revalidatePath('/admin');
+    return { success: true as const };
+}
+
+export async function getVendorNotificationsAction(): Promise<StoreNotification[]> {
+    await requireVendor();
+    const settings = await readJson<Record<string, unknown>>('site_settings.json', {});
+    return (Array.isArray(settings.store_notifications) ? settings.store_notifications as StoreNotification[] : [])
+        .filter(item => item.audience === 'vendors' || item.audience === 'all');
+}
+
+export async function saveSupportSettingsAction(input: SupportSettings) {
+    await requireAdmin();
+    const support: SupportSettings = {
+        email: String(input?.email || '').trim().slice(0, 254),
+        phone: String(input?.phone || '').trim().slice(0, 40),
+        whatsapp: String(input?.whatsapp || '').trim().replace(/[^\d+]/g, '').slice(0, 20),
+        hours: String(input?.hours || '').trim().slice(0, 300),
+        instructions: String(input?.instructions || '').trim().slice(0, 2000),
+    };
+    if (support.email && !validEmail(support.email)) return { success: false as const, error: 'Enter a valid support email address.' };
+    await updateJson<Record<string, unknown>>('site_settings.json', current => ({ ...current, support }), {});
+    revalidatePath('/support');
+    revalidatePath('/admin');
+    return { success: true as const, support };
+}
+
+export async function getSupportSettingsAdminAction(): Promise<SupportSettings> {
+    await requireAdmin();
+    const settings = await readJson<Record<string, unknown>>('site_settings.json', {});
+    const support = settings.support && typeof settings.support === 'object' ? settings.support as Record<string, unknown> : {};
+    return {
+        email: String(support.email || ''), phone: String(support.phone || ''), whatsapp: String(support.whatsapp || ''),
+        hours: String(support.hours || ''), instructions: String(support.instructions || ''),
+    };
 }
 
 function vendorSetupUrl(token: string) {
@@ -398,7 +471,7 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
     const compareRaw = String(formData.get('compare_at_price') ?? '').trim();
     const sizePricesText = String(formData.get('size_prices_text') || '');
     const sizeLines = sizePricesText.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-    const requiresSizeVariants = (category === 'Fashion and Apparel' && ['Men', 'Women', 'Kids', 'Shoes', 'Traditional Wear', 'Sportswear'].includes(subcategory)) || Boolean(existing?.size_prices?.length && category === existing.category && subcategory === (existing.subcategory || ''));
+    const requiresSizeVariants = (category === 'Fashion and Apparel' && (['Men', 'Women', 'Kids', 'Shoes', 'Traditional Wear', 'Sportswear'].includes(subcategory) || subcategory.startsWith('Shoes - '))) || Boolean(existing?.size_prices?.length && category === existing.category && subcategory === (existing.subcategory || ''));
     if (requiresSizeVariants && !sizeLines.length) return { success: false, error: 'Add at least one size and its price for clothing and footwear products.' };
     if (!requiresSizeVariants && sizeLines.length) return { success: false, error: 'Size pricing is only available for clothing and footwear categories.' };
     const size_prices = sizeLines.map(line => {
@@ -585,15 +658,16 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
                 ...product,
                 ...(approvedRequestImage ? { images: [approvedRequestImage] } : {}),
                 likes_count: currentExisting?.likes_count || 0,
+                created_at: (
+                    (isAdmin && formData.get('relist_as_latest') === 'true') ||
+                    (session.role === 'vendor' && currentExisting != null &&
+                        availableQuantity > (currentExisting.available_quantity ?? 0))
+                ) ? new Date().toISOString() : product.created_at,
             };
             const nextProducts = productId
                 ? current.map(item => item.id === productId ? saved : item)
                 : [...current, saved];
-            const firstLatestIndex = Math.max(0, nextProducts.length - 8);
-            const productsWithLatestDrops = nextProducts.map((item, index) => ({
-                ...item,
-                is_latest: index >= firstLatestIndex,
-            }));
+            const productsWithLatestDrops = normalizeLatestProducts(nextProducts);
             return {
                 next: productsWithLatestDrops,
                 result: productsWithLatestDrops.find(item => item.id === saved.id)!,
@@ -856,7 +930,7 @@ export async function createVendorUpgradeRequestAction(typeInput: string, valueI
         amountNaira = vendorPriceFor(pricing, session.vendorId, type, addon.price);
         durationDays = addon.duration_days;
     }
-    if (value.length > 180) return { success: false, error: 'The requested value is too long.' };
+    if (value.length > (type === 'extra_category' ? 3000 : type === 'extra_brand' ? 400 : 180)) return { success: false, error: 'The requested value is too long.' };
     if ((type === 'extra_brand' || type === 'extra_category' || type === 'featured_boost') && !value)
         return { success: false, error: 'Choose the category, brand, or product for this request.' };
     if (type === 'featured_boost') {
@@ -864,9 +938,10 @@ export async function createVendorUpgradeRequestAction(typeInput: string, valueI
         if (!product) return { success: false, error: 'Select one of your own products to feature.' };
     }
     if (type === 'extra_brand') {
-        let parsed: { category?: string; brand?: string };
+        let parsed: { category?: string; subcategory?: string | null; brand?: string };
         try { parsed = JSON.parse(value); } catch { return { success: false, error: 'Choose a category and brand.' }; }
-        if (!parsed.category?.trim() || !parsed.brand?.trim() || parsed.brand.length > 80) return { success: false, error: 'Choose a category and a brand name.' };
+        if (!parsed.category?.trim() || !parsed.subcategory || !parsed.brand?.trim() || parsed.brand.length > 80) return { success: false, error: 'Choose a category, subcategory, and brand name.' };
+        if (!(PRODUCT_MAIN_CATEGORIES as readonly string[]).includes(parsed.category) || !isValidProductCategoryPair(parsed.category, parsed.subcategory)) return { success: false, error: 'Choose a valid category and subcategory.' };
     }
     const [vendorAccess, legacyPolicy, legacyProducts] = await Promise.all([
         prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, allowedCategories: true, allowedBrands: true, categoryBrands: true } }),
@@ -884,15 +959,43 @@ export async function createVendorUpgradeRequestAction(typeInput: string, valueI
         }
     }
     if (type === 'extra_category') {
-        if (!(PRODUCT_MAIN_CATEGORIES as readonly string[]).includes(value)) return { success: false, error: 'Choose a valid product category.' };
-        if (unlockedCategories.includes(value)) return { success: false, error: 'This category is already unlocked.' };
+        let categories: string[];
+        try {
+            const parsed = JSON.parse(value) as { categories?: unknown };
+            categories = Array.isArray(parsed.categories) ? parsed.categories.map(item => String(item).trim()) : [];
+        } catch {
+            categories = [value]; // Accept existing single-category requests from older vendor clients.
+        }
+        const categoryLimit = pricing.addons.extra_category.quantity;
+        if (!categories.length || categories.length !== categoryLimit || new Set(categories).size !== categories.length)
+            return { success: false, error: `Choose exactly ${categoryLimit} different categories for this package.` };
+        if (categories.some(category => !(PRODUCT_MAIN_CATEGORIES as readonly string[]).includes(category)))
+            return { success: false, error: 'Choose valid product categories.' };
+        if (categories.some(category => unlockedCategories.includes(category)))
+            return { success: false, error: 'Remove categories that are already unlocked.' };
     }
     if (type === 'extra_brand') {
-        const parsed = JSON.parse(value) as { category: string; brand: string };
+        const parsed = JSON.parse(value) as { category: string; subcategory: string; brand: string };
         if (!(PRODUCT_MAIN_CATEGORIES as readonly string[]).includes(parsed.category)) return { success: false, error: 'Choose a valid product category.' };
-        if (!unlockedCategories.includes(parsed.category)) return { success: false, error: 'Unlock this category before adding a brand to it.' };
+        if (!unlockedCategories.includes(parsed.category)) return { success: false, error: 'Request access to this category before adding a brand.' };
         const brands = brandsByCategory[parsed.category];
         if (Array.isArray(brands) && brands.includes(parsed.brand.trim())) return { success: false, error: 'This brand is already unlocked in the selected category.' };
+    }
+    if (type === 'extra_category') {
+        try {
+            const parsed = JSON.parse(value) as { categories?: unknown; details?: Record<string, { subcategory?: unknown; brand?: unknown }> };
+            if (parsed.details && typeof parsed.details === 'object') {
+                for (const requestedCategory of Array.isArray(parsed.categories) ? parsed.categories.map(String) : []) {
+                    const detail = parsed.details[requestedCategory];
+                    if (!detail || typeof detail.subcategory !== 'string' || !isValidProductCategoryPair(requestedCategory, detail.subcategory))
+                        return { success: false, error: `Choose a valid subcategory for ${requestedCategory}.` };
+                    if (typeof detail.brand === 'string' && detail.brand.trim().length > 80)
+                        return { success: false, error: 'Brand names must be 80 characters or fewer.' };
+                }
+            }
+        } catch {
+            return { success: false, error: 'Review the category details and submit again.' };
+        }
     }
     const siteSettings = await readJson<Record<string, unknown>>('site_settings.json', {});
     const billing = normalizeVendorOnboardingSettings(siteSettings.vendor_application);
@@ -1007,15 +1110,36 @@ export async function reviewVendorUpgradeRequestAction(id: string, approve: bool
                 } else if (request.requestType === 'extra_category') {
                     vendor = await ensurePlanEntitlements();
                     const categories = new Set(vendor.allowedCategories || []);
-                    categories.add(requestedValue);
                     const categoryBrands = { ...((vendor.categoryBrands || {}) as Record<string, string[]>) };
-                    if (!categoryBrands[requestedValue]?.length)
-                        categoryBrands[requestedValue] = [vendor.allowedBrands[0] || 'Unbranded'];
-                    await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { allowedCategories: [...categories], categoryBrands, updatedAt: now.toISOString() } });
+                    let categoriesToAdd: string[];
+                    let categoryDetails: Record<string, { subcategory?: string; brand?: string }> = {};
+                    try {
+                        const parsedCategories = JSON.parse(requestedValue) as { categories?: unknown; details?: Record<string, { subcategory?: string; brand?: string }> };
+                        categoriesToAdd = Array.isArray(parsedCategories.categories) ? parsedCategories.categories.map(item => String(item).trim()) : [];
+                        categoryDetails = parsedCategories.details && typeof parsedCategories.details === 'object' ? parsedCategories.details : {};
+                    } catch {
+                        categoriesToAdd = [requestedValue]; // Older requests stored one plain category name.
+                    }
+                    const expectedCount = Number.isInteger(purchase.quantity) ? purchase.quantity! : 1;
+                    if (!categoriesToAdd.length || categoriesToAdd.length !== expectedCount || new Set(categoriesToAdd).size !== categoriesToAdd.length)
+                        throw new ProductActionError('This category package does not match the saved request. Ask the vendor to submit it again.');
+                    if (categoriesToAdd.some(category => !(PRODUCT_MAIN_CATEGORIES as readonly string[]).includes(category) || categories.has(category)))
+                        throw new ProductActionError('One or more requested categories are invalid or already unlocked.');
+                    for (const category of categoriesToAdd) {
+                        categories.add(category);
+                        const requestedBrand = categoryDetails[category]?.brand?.trim();
+                        const existingBrands = Array.isArray(categoryBrands[category]) ? categoryBrands[category] : [];
+                        categoryBrands[category] = [...new Set([...existingBrands, requestedBrand || vendor.allowedBrands[0] || 'Unbranded'])];
+                    }
+                    const allowedBrands = [...new Set([...vendor.allowedBrands, ...Object.values(categoryBrands).flat()])];
+                    await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { allowedCategories: [...categories], allowedBrands, categoryBrands, updatedAt: now.toISOString() } });
                 } else if (request.requestType === 'extra_brand') {
                     vendor = await ensurePlanEntitlements();
-                    const parsed = JSON.parse(requestedValue) as { category: string; brand: string };
-                    if (!vendor.allowedCategories.includes(parsed.category)) throw new ProductActionError('The requested category is no longer unlocked.');
+                    const parsed = JSON.parse(requestedValue) as { category: string; subcategory?: string; brand: string };
+                    if (!(PRODUCT_MAIN_CATEGORIES as readonly string[]).includes(parsed.category) || (parsed.subcategory
+                        ? !isValidProductCategoryPair(parsed.category, parsed.subcategory)
+                        : !vendor.allowedCategories.includes(parsed.category))) throw new ProductActionError('The requested category or subcategory is no longer valid.');
+                    if (!vendor.allowedCategories.includes(parsed.category)) throw new ProductActionError('This category is no longer unlocked. The vendor must request category access first.');
                     const brands = new Set(vendor.allowedBrands || []);
                     brands.add(parsed.brand.trim());
                     const categoryBrands = { ...((vendor.categoryBrands || {}) as Record<string, string[]>) };
@@ -1689,7 +1813,8 @@ export async function deleteVendorAction(vendorId: string) {
     return { success: true, warning: [authCleanupWarning, storageCleanupWarning].filter(Boolean).join(' ') || undefined };
 }
 export async function registerVendorAction(data: FormData) {
-    const email = String(data.get('email') || '').trim().toLowerCase();
+    const emailUsername = String(data.get('email_username') || '').trim().toLowerCase();
+    const email = `${emailUsername}@gmail.com`;
     const username = String(data.get('username') || '').trim();
     const businessName = String(data.get('business_name') || '').trim();
     const ownerName = String(data.get('owner_name') || '').trim();
@@ -1702,12 +1827,14 @@ export async function registerVendorAction(data: FormData) {
         String(data.get('product_subcategory') || ''),
         String(data.get('product_subcategory_custom') || ''),
     );
+    const confirmationEmailUsername = String(data.get('confirm_email_username') || '').trim().toLowerCase();
     const logoFile = data.get('business_logo');
     let logoBytes: Buffer | undefined;
     let logoExtension = '';
     const verificationDocType = String(data.get('verification_doc_type') || '').trim().toUpperCase();
-    if (!validEmail(email))
-        return { success: false, error: 'Enter a valid email address.' };
+    if (!/^[a-z0-9](?:[a-z0-9.]{4,28}[a-z0-9])$/.test(emailUsername) || emailUsername.includes('..'))
+        return { success: false, error: 'Enter a valid Gmail username using 6 to 30 letters, numbers, or periods.' };
+    if (!validEmail(email)) return { success: false, error: 'Enter a valid Gmail address.' };
     if (!/^[a-zA-Z0-9._-]{3,30}$/.test(username))
         return { success: false, error: 'Use a username with 3 to 30 letters, numbers, dots, dashes, or underscores.' };
     if (!businessName || !ownerName || !whatsappNumber || !businessAddress || !businessDescription)
@@ -1720,6 +1847,8 @@ export async function registerVendorAction(data: FormData) {
         return { success: false, error: 'Enter the first brand name (or use “Unbranded”).' };
     const onboardingSettings = await readVendorApplicationSettings();
     const emailEnabled = await areEmailNotificationsEnabled();
+    if (!emailEnabled && confirmationEmailUsername !== emailUsername)
+        return { success: false, error: 'The Gmail usernames do not match. Re-enter the name before @gmail.com.' };
     let verificationFile: Awaited<ReturnType<typeof validateVendorDocumentFile>>;
     let receiptFile: Awaited<ReturnType<typeof validateVendorDocumentFile>> | undefined;
     try {
@@ -1898,7 +2027,11 @@ async function readVendorApplicationSettings() {
     return normalizeVendorOnboardingSettings(siteSettings.vendor_application);
 }
 export async function getVendorApplicationSettingsAction() {
-    return readVendorApplicationSettings();
+    const [settings, emailNotificationsEnabled] = await Promise.all([
+        readVendorApplicationSettings(),
+        areEmailNotificationsEnabled(),
+    ]);
+    return { ...settings, email_notifications_enabled: emailNotificationsEnabled };
 }
 export async function saveVendorApplicationSettingsAction(settings: VendorOnboardingSettings) {
     await requireAdmin();
@@ -2145,6 +2278,24 @@ export async function saveBrandSettingsAction(formData: FormData) {
         return { success: true, brand };
     } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : 'Could not save company branding.' };
+    }
+}
+
+export async function saveStorefrontThemeAction(formData: FormData) {
+    await requireAdmin();
+    try {
+        const input = {
+            preset: String(formData.get('preset') || 'default'),
+            primary: String(formData.get('primary') || ''),
+            accent: String(formData.get('accent') || ''),
+            mobileBackground: formData.get('mobile_background') === 'true',
+        };
+        const imageFile = formData.get('decoration_image');
+        const theme = await saveStorefrontTheme(input, imageFile instanceof File ? imageFile : undefined, formData.get('remove_decoration_image') === 'true');
+        revalidatePath('/', 'layout');
+        return { success: true as const, theme };
+    } catch (error) {
+        return { success: false as const, error: error instanceof Error ? error.message : 'Could not save the storefront theme.' };
     }
 }
 

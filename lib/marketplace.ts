@@ -243,7 +243,18 @@ export async function recordEngagement(type: 'view' | 'like' | 'unlike' | 'enqui
 }
 export async function getVendorOrdersAction() { const session = await requireVendor(); return (await readJson<Order[]>('orders.json', [])).filter(o => o.vendor_id === session.vendorId).map(withoutReceiptTokenHash); }
 export async function getVendorStatsAction() { const session = await requireVendor(); const [products, orders, analytics] = await Promise.all([readJson<Product[]>('products.json', []), readJson<Order[]>('orders.json', []), readJson<any[]>('analytics.json', [])]); const own = products.filter(p => p.vendor_id === session.vendorId), ord = orders.filter(o => o.vendor_id === session.vendorId), sold = ord.filter(o => o.status === 'Sold'); return { products: own.length, active: own.filter(p => p.is_available).length, inventory: own.reduce((s, p) => s + (p.available_quantity || 0), 0), enquiries: analytics.filter(a => a.vendor_id === session.vendorId && a.type === 'enquiry').length, pending: ord.filter(o => o.status === 'Pending').length, confirmed: ord.filter(o => o.status === 'Acknowledged' || o.status === 'Processing').length, sold: sold.length, revenue: sold.reduce((s, o) => s + o.total, 0) }; }
-export async function getAdminOrdersAction() { await requireAdmin(); return (await readJson<Order[]>('orders.json', [])).map(withoutReceiptTokenHash); }
+export async function getAdminOrdersAction() {
+    await requireAdmin();
+    const [orders, vendors] = await Promise.all([
+        readJson<Order[]>('orders.json', []),
+        readJson<Array<{ vendor_id?: string; business_name?: string }>>('vendors.json', []),
+    ]);
+    return orders.map(order => ({
+        ...withoutReceiptTokenHash(order),
+        vendor_name: vendors.find(vendor => vendor.vendor_id === order.vendor_id)?.business_name ||
+            (order.vendor_id === 'admin' ? 'Store Admin' : order.vendor_id),
+    }));
+}
 export async function getVendorProfileAction() { const session = await requireVendor(); const vendors = await readJson<any[]>('vendors.json', []); const vendor = vendors.find(v => v.vendor_id === session.vendorId); if (!vendor)
     return null; return { vendor_id: vendor.vendor_id, business_name: vendor.business_name, whatsapp_number: vendor.whatsapp_number || '' }; }
 export async function updateVendorWhatsAppAction(number: string) { const session = await requireVendor(); const normalized = number.replace(/[^0-9]/g, ''); if (normalized.length < 10 || normalized.length > 15)

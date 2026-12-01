@@ -110,6 +110,14 @@ export interface BannerSettings {
 export interface BrandSettings {
     companyName: string;
     logo: string;
+    theme?: StorefrontTheme;
+}
+export interface StorefrontTheme {
+    preset: 'default' | 'christmas' | 'custom';
+    primary: string;
+    accent: string;
+    decorationImage: string;
+    mobileBackground: boolean;
 }
 export interface OwnerAbout {
     name: string;
@@ -157,6 +165,7 @@ export interface Order {
     order_id: string;
     checkout_id?: string;
     vendor_id: string;
+    vendor_name?: string;
     items: OrderItem[];
     customer_name?: string;
     customer_phone?: string;

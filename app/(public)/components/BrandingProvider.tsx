@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
+import type { CSSProperties, ReactNode } from 'react';
 import type { BrandSettings } from './types/store';
 
 const DEFAULT_BRAND: BrandSettings = { companyName: 'Fussion', logo: '' };
@@ -14,6 +15,7 @@ const BrandingContext = createContext<{
 });
 
 export function BrandingProvider({ children, initialBrand }: { children: ReactNode; initialBrand: BrandSettings }) {
+    const pathname = usePathname();
     const [brand, setBrand] = useState(initialBrand);
 
     useEffect(() => {
@@ -38,7 +40,26 @@ export function BrandingProvider({ children, initialBrand }: { children: ReactNo
         };
     }, []);
 
-    return <BrandingContext.Provider value={{ brand, setBrand }}>{children}</BrandingContext.Provider>;
+    const theme = brand.theme || { preset: 'default' as const, primary: '#7c3aed', accent: '#db2777', decorationImage: '', mobileBackground: true };
+    const themeStyle = {
+        '--store-primary': theme.primary,
+        '--store-accent': theme.accent,
+    } as CSSProperties;
+    const showStorefrontDecoration = !pathname.startsWith('/admin') &&
+        !pathname.startsWith('/vendor/dashboard') &&
+        !pathname.startsWith('/vendor/login') &&
+        !pathname.startsWith('/vendor/password-reset') &&
+        !pathname.startsWith('/vendor/setup');
+
+    const decorationStyle: CSSProperties = { backgroundImage: `url("${theme.decorationImage}")`, backgroundSize: 'cover', backgroundRepeat: 'repeat-y' };
+    return <BrandingContext.Provider value={{ brand, setBrand }}><div className="contents" data-store-theme={theme.preset} style={themeStyle}>
+        {showStorefrontDecoration && theme.decorationImage && <>
+            <div aria-hidden="true" className="pointer-events-none fixed inset-y-0 left-0 z-[40] hidden xl:block" style={{ ...decorationStyle, width: 'max(0px, calc((100vw - 1280px) / 2))', backgroundPosition: 'left top', opacity: 0.62 }}/>
+            <div aria-hidden="true" className="pointer-events-none fixed inset-y-0 right-0 z-[40] hidden xl:block" style={{ ...decorationStyle, width: 'max(0px, calc((100vw - 1280px) / 2))', backgroundPosition: 'right top', opacity: 0.62 }}/>
+            {theme.mobileBackground && <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-20 bg-white lg:hidden" style={{ ...decorationStyle, backgroundPosition: 'center', opacity: 0.055, mixBlendMode: 'multiply' }}/>} 
+        </>}
+        {children}
+    </div></BrandingContext.Provider>;
 }
 
 export function useBranding() {

@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { BannerSettings, Order, OwnerAbout, Product, VendorAdminOverview } from '../../(public)/components/types/store';
+import { getLatestProductIds } from '../../../lib/latest-products';
 import ProductForm from './components/ProductForm';
 import {
     approveVendorRequestAction,
@@ -31,7 +32,7 @@ import {
 import { logoutAction } from '../../actions/auth';
 import { useRouter } from 'next/navigation';
 import { useToast } from '../../components/ToastProvider';
-import { getAdminOrdersAction } from '../../../lib/marketplace';
+import { getAdminOrdersAction, updateOrderStatus } from '../../../lib/marketplace';
 import CustomerInboxManager from './components/CustomerInboxManager';
 import BackupManager from './components/BackupManager';
 import AdminStorageUsageManager from './components/AdminStorageUsageManager';
@@ -40,6 +41,7 @@ import { useBranding } from '../../(public)/components/BrandingProvider';
 import VendorProductRequestsManager from './components/VendorProductRequestsManager';
 import VendorUpgradeRequestsManager from './components/VendorUpgradeRequestsManager';
 import AccountRecoveryManager from './components/AccountRecoveryManager';
+import NotificationManager from './components/NotificationManager';
 import AdminSettingsSection from './components/AdminSettingsSection';
 import { getProductSubcategories, isValidProductCategoryPair, normalizeSelectedProductSubcategory, OTHER_SUBCATEGORY_PREFIX, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
 import { DEFAULT_VENDOR_ONBOARDING_SETTINGS, type VendorOnboardingSettings } from '../../../lib/vendor-onboarding';
@@ -49,12 +51,13 @@ const navGroups = [
     { label: 'Dashboard', items: ['Overview'] },
     { label: 'Store management', items: ['Vendors', 'Vendor Add-ons', 'Products', 'Vendor Product Requests', 'Orders', 'Giveaways'] },
     { label: 'Insights', items: ['Analytics', 'Reports'] },
-    { label: 'Customer care', items: ['Inbox'] },
+    { label: 'Customer care', items: ['Inbox', 'Notifications'] },
     { label: 'Administration', items: ['Settings', 'Backups', 'Storage usage', 'Security', 'Sub-admins'] },
 ];
 const PAGE_SIZE = 8;
 export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
     const [allProducts, setAllProducts] = useState<Product[]>([]);
+    const [latestCheckNow, setLatestCheckNow] = useState(() => Date.now());
     const [marketplace, setMarketplace] = useState<any>(null);
     const [musicTracks, setMusicTracks] = useState<Awaited<ReturnType<typeof getMusicTracksAction>>>([]);
     const [bannerSettings, setBannerSettings] = useState<BannerSettings>({ slides: [], intervalValue: 5, intervalUnit: 'seconds' });
@@ -84,6 +87,14 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
     const [subAdminMessage, setSubAdminMessage] = useState('');
     const [subAdminBusy, setSubAdminBusy] = useState(false);
     const [sectionRestored, setSectionRestored] = useState(false);
+    useEffect(() => {
+        const timer = window.setInterval(() => setLatestCheckNow(Date.now()), 60_000);
+        return () => window.clearInterval(timer);
+    }, []);
+    const latestProductIds = useMemo(
+        () => getLatestProductIds(allProducts, latestCheckNow),
+        [allProducts, latestCheckNow],
+    );
     useEffect(() => {
         try {
             const savedSection = window.sessionStorage.getItem('admin-dashboard-section');
@@ -317,6 +328,7 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
             {section === 'Storage usage' && <AdminStorageUsageManager />}
 
             {section === 'Inbox' && <CustomerInboxManager onInboxCountChange={setInboxCount} />}
+            {section === 'Notifications' && <NotificationManager />}
 
             {section === 'Security' && <><AccountPasswordSecurity role="admin"/><AccountRecoveryManager/></>}
             {section === 'Sub-admins' && isSuperAdmin && <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="text-xl font-black">Sub-admin accounts</h2><p className="mt-1 text-sm text-slate-600">Create a sub-admin account by email. They receive a link to set a password, then sign in at the admin login to use the admin dashboard. The original setup-token account remains the super admin.</p><form className="mt-5 flex flex-wrap gap-2" onSubmit={async event => { event.preventDefault(); setSubAdminBusy(true); const result = await inviteSubAdminAction(subAdminEmail); setSubAdminBusy(false); setSubAdminMessage(result.success ? 'Sub-admin account created. An account setup link has been sent by email.' : result.error || 'Could not create sub-admin.'); if (result.success) { setSubAdminEmail(''); void reloadSubAdmins().catch(() => undefined); } }}><input type="email" required value={subAdminEmail} onChange={event => setSubAdminEmail(event.target.value)} placeholder="subadmin@example.com" className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3"/><button disabled={subAdminBusy} className="rounded-xl bg-slate-950 px-5 py-3 font-bold text-white disabled:opacity-50">{subAdminBusy ? 'Sending…' : 'Invite sub-admin'}</button></form>{subAdminMessage && <p role="status" className="mt-3 text-sm text-slate-700">{subAdminMessage}</p>}<div className="mt-5 divide-y divide-slate-100">{subAdminsLoading ? <p role="status" className="py-4 text-sm text-slate-500">Loading sub-admin accounts…</p> : subAdminsLoadError ? <div role="alert" className="py-4 text-sm text-rose-700"><p>Could not load sub-admin accounts: {subAdminsLoadError}</p><button type="button" onClick={() => { setSubAdminsLoading(true); void reloadSubAdmins().catch(() => undefined); }} className="mt-2 rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold">Try again</button></div> : subAdmins.map(user => <article key={user.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="font-bold">{user.email}</p><p className="text-xs text-slate-500">Sub-admin</p></div><div className="flex gap-2"><button type="button" onClick={async () => { const result = await revokeSubAdminAction(user.id); setSubAdminMessage(result.success ? 'Sub-admin access revoked.' : result.error || 'Could not revoke access.'); if (result.success) void reloadSubAdmins().catch(() => undefined); }} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold text-amber-800">Revoke</button><button type="button" onClick={async () => { const accepted = await confirm({ title: 'Delete sub-admin?', message: `Permanently delete ${user.email}?`, confirmText: 'Delete account', danger: true }); if (!accepted) return; const result = await deleteSubAdminAction(user.id); setSubAdminMessage(result.success ? 'Sub-admin deleted.' : result.error || 'Could not delete account.'); if (result.success) void reloadSubAdmins().catch(() => undefined); }} className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold text-rose-800">Delete</button></div></article>)}{!subAdminsLoading && !subAdminsLoadError && !subAdmins.length && <p className="py-4 text-sm text-slate-500">No active sub-admins.</p>}</div></section>}
@@ -339,7 +351,7 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
                 </div>
 
                 <div id="admin-products-list" className="overflow-x-auto" aria-busy={productsLoading}>
-                  <table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-400"><th className="px-3 py-3">Product</th><th className="px-3 py-3">Availability</th><th className="px-3 py-3">Price</th><th className="px-3 py-3">Flags</th><th className="px-3 py-3 text-right">Actions</th></tr></thead><tbody key={safePage} className="product-page-in">{!productsLoading && productLoadError && <tr><td colSpan={5} className="px-4 py-8 text-center text-sm text-rose-700">Could not load products: {productLoadError}</td></tr>}{!productsLoading && !productLoadError && !searchedProducts.length && <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-500">{allProducts.length ? 'No products match these filters.' : 'No products have been added yet.'}</td></tr>}{productsLoading && paginatedProducts.length === 0 ? Array.from({length: 5}, (_, index) => <tr key={`loading-${index}`} aria-hidden="true" className="border-b border-slate-100"><td className="px-3 py-4"><div className="flex items-center gap-3"><div className="h-11 w-11 animate-pulse rounded-lg bg-slate-200"/><div className="space-y-2"><div className="h-3 w-36 animate-pulse rounded bg-slate-200"/><div className="h-2 w-24 animate-pulse rounded bg-slate-100"/></div></div></td><td className="px-3 py-4"><div className="h-3 w-24 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="h-3 w-20 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="h-5 w-16 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="ml-auto h-7 w-20 animate-pulse rounded bg-slate-100"/></td></tr>) : paginatedProducts.map(p => <tr key={p.id} className="border-b border-slate-100 transition-colors duration-200 hover:bg-slate-50"><td className="px-3 py-4"><div className="flex items-center gap-3"><img src={p.images?.[0]} alt="" loading="lazy" className="h-11 w-11 rounded-lg object-cover"/><div><p className="font-bold">{p.title}</p><p className="text-xs text-slate-400">{p.category} · ♥ {p.likes_count || 0} likes{p.size_prices?.length ? ` · ${p.size_prices.length} sizes` : ''}</p></div></div></td><td className="px-3 py-4"><span className={p.is_available ? 'text-emerald-600' : 'text-red-600'}>{p.is_available ? `${p.available_quantity || 0} available` : 'Unavailable'}</span></td><td className="px-3 py-4"><span className="font-black">₦{p.size_prices?.length ? `From ₦${Math.min(...p.size_prices.map(v => v.price)).toLocaleString()}` : `₦${p.price.toLocaleString()}`}</span>{p.compare_at_price && <span className="ml-2 text-xs text-slate-400 line-through">₦{p.compare_at_price.toLocaleString()}</span>}</td><td className="px-3 py-4"><div className="flex flex-wrap gap-1">{p.giveaway && <span className="rounded bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">Giveaway</span>}{p.is_latest && <span className="rounded bg-blue-100 px-2 py-1 text-[10px] font-bold text-blue-700">Latest</span>}{p.is_top_selling && <span className="rounded bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700">Top seller</span>}</div></td><td className="px-3 py-4"><div className="flex items-center justify-end gap-2"><button type="button" onClick={() => void openProductDetails(p)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50">Details</button><button type="button" onClick={() => setEditingProduct(p)} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-800 transition hover:border-violet-400 hover:bg-violet-100">Edit</button><button type="button" disabled={isPending} onClick={() => void handleDelete(p.id)} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-40">Delete</button></div></td></tr>)}</tbody></table>
+                  <table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-400"><th className="px-3 py-3">Product</th><th className="px-3 py-3">Availability</th><th className="px-3 py-3">Price</th><th className="px-3 py-3">Flags</th><th className="px-3 py-3 text-right">Actions</th></tr></thead><tbody key={safePage} className="product-page-in">{!productsLoading && productLoadError && <tr><td colSpan={5} className="px-4 py-8 text-center text-sm text-rose-700">Could not load products: {productLoadError}</td></tr>}{!productsLoading && !productLoadError && !searchedProducts.length && <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-500">{allProducts.length ? 'No products match these filters.' : 'No products have been added yet.'}</td></tr>}{productsLoading && paginatedProducts.length === 0 ? Array.from({length: 5}, (_, index) => <tr key={`loading-${index}`} aria-hidden="true" className="border-b border-slate-100"><td className="px-3 py-4"><div className="flex items-center gap-3"><div className="h-11 w-11 animate-pulse rounded-lg bg-slate-200"/><div className="space-y-2"><div className="h-3 w-36 animate-pulse rounded bg-slate-200"/><div className="h-2 w-24 animate-pulse rounded bg-slate-100"/></div></div></td><td className="px-3 py-4"><div className="h-3 w-24 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="h-3 w-20 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="h-5 w-16 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="ml-auto h-7 w-20 animate-pulse rounded bg-slate-100"/></td></tr>) : paginatedProducts.map(p => <tr key={p.id} className="border-b border-slate-100 transition-colors duration-200 hover:bg-slate-50"><td className="px-3 py-4"><div className="flex items-center gap-3"><img src={p.images?.[0]} alt="" loading="lazy" className="h-11 w-11 rounded-lg object-cover"/><div><p className="font-bold">{p.title}</p><p className="text-xs text-slate-400">{p.category} · ♥ {p.likes_count || 0} likes{p.size_prices?.length ? ` · ${p.size_prices.length} sizes` : ''}</p></div></div></td><td className="px-3 py-4"><span className={p.is_available ? 'text-emerald-600' : 'text-red-600'}>{p.is_available ? `${p.available_quantity || 0} available` : 'Unavailable'}</span></td><td className="px-3 py-4"><span className="font-black">₦{p.size_prices?.length ? `From ₦${Math.min(...p.size_prices.map(v => v.price)).toLocaleString()}` : `₦${p.price.toLocaleString()}`}</span>{p.compare_at_price && <span className="ml-2 text-xs text-slate-400 line-through">₦{p.compare_at_price.toLocaleString()}</span>}</td><td className="px-3 py-4"><div className="flex flex-wrap gap-1">                  {p.giveaway && <span className="rounded bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">Giveaway</span>}{latestProductIds.has(p.id) && <span className="rounded bg-blue-100 px-2 py-1 text-[10px] font-bold text-blue-700">Latest</span>}{p.is_top_selling && <span className="rounded bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700">Top seller</span>}</div></td><td className="px-3 py-4"><div className="flex items-center justify-end gap-2"><button type="button" onClick={() => void openProductDetails(p)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50">Details</button><button type="button" onClick={() => setEditingProduct(p)} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-800 transition hover:border-violet-400 hover:bg-violet-100">Edit</button><button type="button" disabled={isPending} onClick={() => void handleDelete(p.id)} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-40">Delete</button></div></td></tr>)}</tbody></table>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-4 sm:px-6">
@@ -723,7 +735,14 @@ function OrdersSection() {
     const [orders, setOrders] = useState<Order[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
-    const { notify } = useToast();
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState('All');
+    const [vendorFilter, setVendorFilter] = useState('All');
+    const [page, setPage] = useState(1);
+    const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+    const [openMenu, setOpenMenu] = useState<string | null>(null);
+    const [updating, setUpdating] = useState(false);
+    const { notify, confirm } = useToast();
     const refreshOrders = useCallback(async () => {
         try {
             setOrders(await getAdminOrdersAction());
@@ -760,7 +779,108 @@ function OrdersSection() {
             window.clearInterval(interval);
         };
     }, [notify]);
-    return <div className="rounded-2xl border border-slate-200 bg-white p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">Marketplace orders</h2><p className="mt-1 text-sm text-slate-500">Track vendor progress and customer receipt confirmations.</p></div><button type="button" onClick={() => { setLoading(true); void refreshOrders(); }} className="rounded-lg border px-3 py-2 text-xs font-bold">Refresh</button></div>{loading ? <p role="status" className="py-8 text-center text-sm text-slate-500">Loading marketplace orders…</p> : loadError ? <div role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p>Could not load marketplace orders: {loadError}</p><button type="button" onClick={() => { setLoading(true); void refreshOrders(); }} className="mt-3 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold">Try again</button></div> : <div className="mt-5 space-y-3">{orders.slice().reverse().map(order => <div key={order.order_id} className="rounded-xl border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-black">{order.order_id}</p><p className="text-xs text-slate-500">Checkout: {order.checkout_id || '—'} · Vendor: {order.vendor_id} · {new Date(order.created_at).toLocaleString()}</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold">{order.status}</span></div><div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm"><span>{order.items.length} line item(s) · {order.customer_name || 'Customer'}</span><strong>₦{Number(order.total || 0).toLocaleString()}</strong></div>{order.receipt_confirmation_sent_at && !order.customer_received_at && <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Receipt confirmation link sent · awaiting customer</p>}{order.customer_received_at && <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Customer confirmed receipt · {new Date(order.customer_received_at).toLocaleString()}</p>}</div>)}{!orders.length && <p className="py-8 text-center text-sm text-slate-500">No orders have been created yet.</p>}</div>}</div>;
+    const vendorNames = useMemo(() => Array.from(new Set(orders.map(order => order.vendor_name || order.vendor_id))).sort((a, b) => a.localeCompare(b)), [orders]);
+    const filteredOrders = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        return orders.slice().reverse().filter(order => {
+            const matchesStatus = statusFilter === 'All' || order.status === statusFilter;
+            const matchesVendor = vendorFilter === 'All' || (order.vendor_name || order.vendor_id) === vendorFilter;
+            const matchesSearch = !term || [
+                order.order_id,
+                order.checkout_id,
+                order.customer_name,
+                order.customer_phone,
+                order.vendor_id,
+                order.vendor_name,
+                ...order.items.flatMap(item => [item.product_name, item.product_id, item.selected_size]),
+            ].filter(Boolean).join(' ').toLowerCase().includes(term);
+            return matchesStatus && matchesVendor && matchesSearch;
+        });
+    }, [orders, search, statusFilter, vendorFilter]);
+    const pageSize = 25;
+    const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+    const currentPage = Math.min(page, totalPages);
+    const paginatedOrders = filteredOrders.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    const updateOrderFilter = (update: () => void) => {
+        update();
+        setPage(1);
+    };
+    const changeOrderStatus = async (order: Order, status: 'Rejected' | 'Cancelled') => {
+        const accepted = await confirm({
+            title: `${status} order ${order.order_id}?`,
+            message: `This changes the order status to ${status}.`,
+            confirmText: status,
+            danger: status === 'Rejected',
+        });
+        if (!accepted) return;
+        setUpdating(true);
+        try {
+            const result = await updateOrderStatus(order.order_id, status);
+            if (!result.success) throw new Error(result.error || 'Could not update the order.');
+            notify('success', `Order changed to ${status}.`, 'Order updated');
+            await refreshOrders();
+        } catch (error) {
+            notify('error', error instanceof Error ? error.message : 'Could not update the order.', 'Order update failed');
+        } finally {
+            setUpdating(false);
+            setOpenMenu(null);
+            setSelectedOrder(null);
+        }
+    };
+    const statusClass = (status: Order['status']) => ({
+        Pending: 'bg-amber-100 text-amber-800',
+        Acknowledged: 'bg-blue-100 text-blue-800',
+        Processing: 'bg-violet-100 text-violet-800',
+        Completing: 'bg-indigo-100 text-indigo-800',
+        Sold: 'bg-emerald-100 text-emerald-800',
+        Rejected: 'bg-rose-100 text-rose-800',
+        Cancelled: 'bg-slate-200 text-slate-700',
+    })[status];
+    return <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-xl font-black">Marketplace orders</h2><p className="mt-1 text-sm text-slate-500">Review checkout items, customers and vendor progress.</p></div>
+            <button type="button" onClick={() => { setLoading(true); void refreshOrders(); }} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold hover:border-violet-400">Refresh</button>
+        </div>
+        <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_160px_220px]">
+            <input value={search} onChange={event => updateOrderFilter(() => setSearch(event.target.value))} placeholder="Search order, checkout, customer or product..." className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"/>
+            <select value={statusFilter} onChange={event => updateOrderFilter(() => setStatusFilter(event.target.value))} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"><option>All</option>{['Pending','Acknowledged','Processing','Completing','Sold','Rejected','Cancelled'].map(status => <option key={status}>{status}</option>)}</select>
+            <select value={vendorFilter} onChange={event => updateOrderFilter(() => setVendorFilter(event.target.value))} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"><option value="All">All vendors</option>{vendorNames.map(name => <option key={name} value={name}>{name}</option>)}</select>
+        </div>
+        {!loading && !loadError && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500"><span>Showing {filteredOrders.length ? (currentPage - 1) * pageSize + 1 : 0}–{Math.min(currentPage * pageSize, filteredOrders.length)} of {filteredOrders.length} orders</span><span>25 orders per page</span></div>}
+        {loading ? <p role="status" className="py-10 text-center text-sm text-slate-500">Loading marketplace orders…</p> :
+        loadError ? <div role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p>Could not load marketplace orders: {loadError}</p><button type="button" onClick={() => { setLoading(true); void refreshOrders(); }} className="mt-3 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold">Try again</button></div> :
+        <div className="mt-5 overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-sm">
+                <thead><tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-400"><th className="px-3 py-3">Order</th><th className="px-3 py-3">Customer</th><th className="px-3 py-3">Vendor / items</th><th className="px-3 py-3">Total</th><th className="px-3 py-3">Status</th><th className="w-14 px-3 py-3"><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody>{paginatedOrders.map(order => <tr key={order.order_id} className="border-b border-slate-100 transition hover:bg-slate-50">
+                    <td className="px-3 py-4"><button type="button" onClick={() => setSelectedOrder(order)} className="font-black text-violet-700 hover:underline">{order.order_id}</button><p className="mt-1 max-w-36 truncate text-xs text-slate-400">Checkout: {order.checkout_id || '—'}</p><p className="mt-1 text-xs text-slate-500">{new Date(order.created_at).toLocaleString()}</p></td>
+                    <td className="px-3 py-4"><p className="font-bold text-slate-900">{order.customer_name || 'Guest customer'}</p>{order.customer_phone && <p className="mt-1 text-xs text-slate-500">{order.customer_phone}</p>}</td>
+                    <td className="px-3 py-4"><p className="font-bold text-slate-800">{order.vendor_name || order.vendor_id}</p><div className="mt-1 space-y-1">{order.items.slice(0, 2).map(item => <p key={item.product_id} className="max-w-72 truncate text-xs text-slate-500">{item.product_name}{item.selected_size ? ` · ${item.selected_size}` : ''} × {item.quantity}</p>)}{order.items.length > 2 && <p className="text-xs font-semibold text-violet-700">+{order.items.length - 2} more items</p>}</div></td>
+                    <td className="px-3 py-4 font-black text-slate-950">₦{Number(order.total || 0).toLocaleString()}</td>
+                    <td className="px-3 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${statusClass(order.status)}`}>{order.status}</span></td>
+                    <td className="relative px-3 py-4 text-right"><button type="button" disabled={updating} aria-label={`Actions for ${order.order_id}`} onClick={() => setOpenMenu(openMenu === order.order_id ? null : order.order_id)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-lg font-black text-slate-600 hover:border-violet-400 hover:text-violet-700">⋯</button>{openMenu === order.order_id && <div className="absolute right-3 top-12 z-20 w-44 rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-xl"><button type="button" onClick={() => { setSelectedOrder(order); setOpenMenu(null); }} className="w-full rounded-lg px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">View order details</button>{['Pending','Acknowledged','Processing'].includes(order.status) && <><button type="button" onClick={() => void changeOrderStatus(order, 'Rejected')} className="w-full rounded-lg px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50">Reject order</button><button type="button" onClick={() => void changeOrderStatus(order, 'Cancelled')} className="w-full rounded-lg px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">Cancel order</button></>}</div>}</td>
+                </tr>)}</tbody>
+            </table>
+            {!filteredOrders.length && <p className="py-10 text-center text-sm text-slate-500">No orders match the selected filters.</p>}
+            {filteredOrders.length > pageSize && <nav aria-label="Order pages" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-3 py-4">
+                <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
+                <div className="flex items-center gap-1">{Array.from({ length: totalPages }, (_, index) => index + 1).slice(Math.max(0, currentPage - 3), currentPage + 2).map(pageNumber => <button key={pageNumber} type="button" aria-current={pageNumber === currentPage ? 'page' : undefined} onClick={() => setPage(pageNumber)} className={`h-8 min-w-8 rounded-lg px-2 text-xs font-bold ${pageNumber === currentPage ? 'bg-violet-600 text-white' : 'border border-slate-200 text-slate-600 hover:border-violet-400'}`}>{pageNumber}</button>)}</div>
+                <button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40">Next</button>
+            </nav>}
+        </div>}
+        {selectedOrder && <div role="dialog" aria-modal="true" aria-label={`Order ${selectedOrder.order_id}`} className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedOrder(null); }}>
+            <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
+                <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-100 bg-white px-5 py-4 sm:px-6"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-violet-600">Order details</p><h3 className="mt-1 text-xl font-black text-slate-950">{selectedOrder.order_id}</h3></div><button type="button" aria-label="Close order details" onClick={() => setSelectedOrder(null)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:border-violet-400">Close</button></div>
+                <div className="space-y-5 p-5 sm:p-6">
+                    <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold text-slate-400">CUSTOMER</p><p className="mt-1 font-bold">{selectedOrder.customer_name || 'Guest customer'}</p>{selectedOrder.customer_phone && <p className="mt-1 text-sm text-slate-600">{selectedOrder.customer_phone}</p>}</div><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs font-bold text-slate-400">VENDOR</p><p className="mt-1 font-bold">{selectedOrder.vendor_name || selectedOrder.vendor_id}</p><p className="mt-1 text-xs text-slate-500">{selectedOrder.vendor_id}</p>{selectedOrder.vendor_whatsapp && <p className="mt-1 text-sm text-slate-600">WhatsApp: {selectedOrder.vendor_whatsapp}</p>}</div></div>
+                    <div className="grid gap-3 sm:grid-cols-3"><div><p className="text-xs font-bold text-slate-400">CHECKOUT</p><p className="mt-1 text-sm font-semibold">{selectedOrder.checkout_id || '—'}</p></div><div><p className="text-xs font-bold text-slate-400">CREATED</p><p className="mt-1 text-sm font-semibold">{new Date(selectedOrder.created_at).toLocaleString()}</p></div><div><p className="text-xs font-bold text-slate-400">STATUS</p><p className="mt-1"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${statusClass(selectedOrder.status)}`}>{selectedOrder.status}</span></p></div></div>
+                    <div><p className="text-xs font-bold uppercase tracking-wider text-slate-400">Checked-out items</p><div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">{selectedOrder.items.map(item => <div key={`${item.product_id}-${item.selected_size || 'standard'}`} className="flex items-center gap-3 p-3"><img src={item.product_image || ''} alt="" className="h-14 w-14 shrink-0 rounded-lg bg-slate-100 object-cover"/><div className="min-w-0 flex-1"><p className="font-bold text-slate-900">{item.product_name}</p><p className="mt-1 text-xs text-slate-500">{item.selected_size ? `Size: ${item.selected_size} · ` : ''}Quantity: {item.quantity} · ₦{item.unit_price.toLocaleString()} each</p></div><p className="font-black text-slate-950">₦{item.subtotal.toLocaleString()}</p></div>)}</div></div>
+                    <div className="flex items-center justify-between border-t border-slate-200 pt-4"><span className="font-bold text-slate-700">Order total</span><span className="text-2xl font-black text-slate-950">₦{selectedOrder.total.toLocaleString()}</span></div>
+                    {selectedOrder.status_history?.length > 0 && <div><p className="text-xs font-bold uppercase tracking-wider text-slate-400">Status history</p><div className="mt-2 space-y-2">{selectedOrder.status_history.slice().reverse().map((entry, index) => <p key={`${entry.status}-${entry.at}-${index}`} className="text-xs text-slate-600"><span className="font-bold text-slate-800">{entry.status}</span> · {new Date(entry.at).toLocaleString()} · {entry.actor}</p>)}</div></div>}
+                </div>
+            </div>
+        </div>}
+    </div>;
 }
 function ReportsSection() { return <div className="rounded-2xl border border-slate-200 bg-white p-6"><h2 className="text-xl font-black">CSV reports</h2><p className="mt-1 text-sm text-slate-500">Exports never include passwords, authentication hashes or private credentials.</p><div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['vendors', 'Vendors'], ['products', 'Products'], ['orders', 'Orders'], ['sales', 'Completed sales'], ['analytics', 'Product analytics']].map(([type, label]) => <a key={type} href={`/api/admin/export?type=${type}`} className="rounded-xl border border-slate-200 p-4 text-sm font-bold hover:border-violet-400 hover:text-violet-700">Download {label} CSV →</a>)}</div></div>; }
 function AnalyticsSection({ products }: {

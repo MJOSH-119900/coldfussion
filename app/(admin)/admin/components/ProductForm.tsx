@@ -41,7 +41,7 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     const { notify } = useToast();
     useEffect(() => { void getUploadLimitsAction().then(setUploadLimits).catch(() => undefined); }, []);
     const planEnabled = Boolean(vendorProductAccess?.plan_enabled);
-    const sizesRequired = (selectedCategory === 'Fashion and Apparel' && ['Men', 'Women', 'Kids', 'Shoes', 'Traditional Wear', 'Sportswear'].includes(selectedSubcategory)) || Boolean(editProduct?.size_prices?.length && selectedCategory === editProduct.category && selectedSubcategory === (editProduct.subcategory || ''));
+    const sizesRequired = (selectedCategory === 'Fashion and Apparel' && (['Men', 'Women', 'Kids', 'Shoes', 'Traditional Wear', 'Sportswear'].includes(selectedSubcategory) || selectedSubcategory.startsWith('Shoes - '))) || Boolean(editProduct?.size_prices?.length && selectedCategory === editProduct.category && selectedSubcategory === (editProduct.subcategory || ''));
     const allowedBrandsForCategory = vendorProductAccess?.category_brands?.[selectedCategory] || vendorProductAccess?.allowed_brands || [];
     const prepareImages = async (input: HTMLInputElement) => {
         setSelectedCount(-1);
@@ -169,7 +169,8 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
 
     <div className="space-y-3 rounded-xl border border-slate-200 p-4">
       <p className="text-sm font-bold text-slate-800">Availability & storefront</p>
-      <p className="text-xs leading-5 text-slate-500">These storefront features update automatically: products are available when stock is above zero, photo galleries appear when multiple photos are added (up to 3), and the 8 newest products appear in Latest Drops.</p>
+      <p className="text-xs leading-5 text-slate-500">These storefront features update automatically: products are available when stock is above zero, photo galleries appear when multiple photos are added (up to 3), and the 8 newest products from the last 30 days appear in Latest Drops.</p>
+      {isAdmin && editProduct && <label className="flex items-center gap-3 text-sm font-semibold text-blue-700"><input type="checkbox" name="relist_as_latest" value="true"/> Relist this product in Latest Drops</label>}
       {isAdmin && <label className="flex items-center gap-3 text-sm text-slate-700"><input type="checkbox" name="is_top_selling" value="true" defaultChecked={editProduct?.is_top_selling ?? false}/> Feature in Top Sellers (admin only)</label>}
       <label className="flex items-center gap-3 text-sm font-semibold text-emerald-700"><input type="checkbox" name="giveaway" value="true" defaultChecked={editProduct?.giveaway ?? false}/> Announce this item as a giveaway</label>
       <input name="giveaway_announcement" defaultValue={editProduct?.giveaway_announcement || ''} placeholder="Optional giveaway announcement" className="w-full rounded-lg border px-3 py-2"/>

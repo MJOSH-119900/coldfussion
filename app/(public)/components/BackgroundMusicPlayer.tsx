@@ -82,14 +82,23 @@ export default function BackgroundMusicPlayer({ visible = true }: { visible?: bo
     // because browsers block unsolicited autoplay with sound.
     useEffect(() => {
         const audio = audioRef.current;
-        if (!audio || !currentTrackFile || !adminEnabled) return;
-
+        if (!audio) return;
         audio.volume = volume;
-        audio.src = currentTrackFile;
-        audio.load();
+        if (!currentTrackFile || !adminEnabled) {
+            audio.pause();
+            return;
+        }
 
-        if (playing) {
+        const nextSource = new URL(currentTrackFile, window.location.href).href;
+        if (audio.src !== nextSource) {
+            audio.src = currentTrackFile;
+            audio.load();
+        }
+
+        if (playing && audio.paused) {
             void audio.play().catch(() => setPlaying(false));
+        } else if (!playing) {
+            audio.pause();
         }
     }, [currentTrackFile, playing, volume, adminEnabled]);
 
@@ -138,10 +147,16 @@ export default function BackgroundMusicPlayer({ visible = true }: { visible?: bo
         setPlaying(true);
     }
 
-    if (!tracks.length || !adminEnabled) return null;
-
     return (
         <>
+        <audio
+            ref={audioRef}
+            preload="metadata"
+            loop={tracks.length === 1}
+            onEnded={nextTrack}
+            onPlay={() => setPlaying(true)}
+        />
+        {tracks.length > 0 && adminEnabled && <>
         {visible && musicPromoOpen && <aside role="dialog" aria-labelledby="music-promo-title" className="fixed bottom-24 left-3 right-3 z-40 rounded-2xl border border-violet-200 bg-white p-5 shadow-2xl sm:bottom-36 sm:left-auto sm:right-4 sm:w-[min(360px,calc(100vw-2rem))]">
             <button type="button" onClick={() => setMusicPromoOpen(false)} aria-label="Close music suggestion" className="absolute right-3 top-3 rounded-full px-2 py-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</button>
             <p className="text-[10px] font-black uppercase tracking-[.2em] text-violet-600">{brand.companyName} sounds</p>
@@ -153,14 +168,6 @@ export default function BackgroundMusicPlayer({ visible = true }: { visible?: bo
             </div>
         </aside>}
         <div className={!visible ? "hidden" : minimized ? "fixed bottom-3 right-3 z-50 sm:bottom-4 sm:right-4" : "fixed bottom-3 left-3 right-3 z-50 sm:bottom-4 sm:left-auto sm:right-4 sm:w-[min(360px,calc(100vw-2rem))]"}>
-            <audio
-                ref={audioRef}
-                preload="metadata"
-                loop={tracks.length === 1}
-                onEnded={nextTrack}
-                onPlay={() => setPlaying(true)}
-            />
-
             {minimized ? (
                 <button
                     type="button"
@@ -265,6 +272,7 @@ export default function BackgroundMusicPlayer({ visible = true }: { visible?: bo
                 )}
             </div>}
         </div>
+        </>}
         </>
     );
 }

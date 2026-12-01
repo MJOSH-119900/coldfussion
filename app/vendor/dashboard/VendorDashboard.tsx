@@ -21,6 +21,7 @@ import { logoutAction } from '../../actions/auth';
 import { useBranding } from '../../(public)/components/BrandingProvider';
 import AccountPasswordSecurity from '../../components/PasswordSecurity';
 import UpgradeAnnouncement from '../../(public)/components/UpgradeAnnouncement';
+import NotificationBell from '../../(public)/components/NotificationBell';
 
 const sections = [
   { id: 'Overview', label: 'Overview', icon: 'O' },
@@ -241,6 +242,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                <NotificationBell audience="vendors"/>
                 <Link href="/" className="hidden rounded-xl bg-white px-4 py-2 text-sm font-bold shadow-sm ring-1 ring-slate-200 sm:inline-flex">Storefront</Link>
                 <button type="button" onClick={() => void refresh()} className="hidden rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold shadow-sm sm:inline-flex">Refresh</button>
                 <button type="button" onClick={logout} className="hidden rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-bold text-red-600 shadow-sm hover:bg-red-50 sm:inline-flex">Log out</button>

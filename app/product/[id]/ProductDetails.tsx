@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import ProductCard from '../../(public)/components/ProductCard';
 import { useCart } from '../../(public)/components/CartProvider';
@@ -13,6 +14,7 @@ export default function ProductDetails({ product, relatedProducts = [] }: { prod
   const [liked, setLiked] = useState(false);
   const [inWishlist, setInWishlist] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const router = useRouter();
   const { addToCart } = useCart();
   const { brand } = useBranding();
 
@@ -48,7 +50,7 @@ export default function ProductDetails({ product, relatedProducts = [] }: { prod
   const addCurrentToCart = () => addToCart(product, quantity);
   const buyNow = () => {
     addToCart(product, quantity);
-    window.location.href = '/checkout?buyNow=' + encodeURIComponent(product.id) + '&qty=' + quantity;
+    router.push('/checkout?buyNow=' + encodeURIComponent(product.id) + '&qty=' + quantity);
   };
 
   return (

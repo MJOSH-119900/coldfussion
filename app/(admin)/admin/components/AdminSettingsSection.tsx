@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { BannerSettings, OwnerAbout } from '../../../(public)/components/types/store';
+import type { BannerSettings, OwnerAbout, StorefrontTheme } from '../../../(public)/components/types/store';
 import type { VendorOnboardingSettings } from '../../../../lib/vendor-onboarding';
 import { DEFAULT_VENDOR_ONBOARDING_SETTINGS } from '../../../../lib/vendor-onboarding';
 import { DEFAULT_VENDOR_PRICING, type VendorAddonKey, type VendorPlanKey, type VendorPricingSettings } from '../../../../lib/vendor-pricing';
-import { getAdminWhatsAppAction, saveAdminWhatsAppAction, getEmailNotificationsEnabledAction, saveEmailNotificationsEnabledAction, getVendorApplicationSettingsAction, saveVendorApplicationSettingsAction, getVendorPricingAdminAction, saveVendorPricingAction, saveVendorPriceOverrideAction, saveVendorFeatureAvailabilityAction, updateVendorEntitlementsAction } from '../actions';
+import { getAdminWhatsAppAction, saveAdminWhatsAppAction, getEmailNotificationsEnabledAction, saveEmailNotificationsEnabledAction, getVendorApplicationSettingsAction, saveVendorApplicationSettingsAction, getVendorPricingAdminAction, saveVendorPricingAction, saveVendorPriceOverrideAction, saveVendorFeatureAvailabilityAction, updateVendorEntitlementsAction, getSupportSettingsAdminAction, saveSupportSettingsAction, saveStorefrontThemeAction } from '../actions';
 import type { getMusicTracksAction } from '../actions';
 import BannerManager from './BannerManager';
 import BrandManager from './BrandManager';
@@ -14,13 +14,21 @@ import MusicManager from './MusicManager';
 import UpgradeAnnouncementManager from './UpgradeAnnouncementManager';
 import { getUploadLimitsAction, saveUploadLimitsAction } from '../../../upload-settings/actions';
 import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../../../../lib/upload-limits';
+import type { SupportSettings } from '../../../../lib/support-types';
+import { useBranding } from '../../../(public)/components/BrandingProvider';
+import { optimizeImageInput } from '../../../../lib/image-optimizer';
 
 type SettingsData = Awaited<ReturnType<typeof getVendorPricingAdminAction>>;
 type Props = { brand: any; banners: BannerSettings; about?: OwnerAbout; music: Awaited<ReturnType<typeof getMusicTracksAction>>; productsLoading: boolean };
-const tabs = ['General', 'Payments', 'Subscriptions / Pricing', 'Vendors', 'Uploads', 'Email', 'Storefront'] as const;
+const tabs = ['General', 'Payments', 'Subscriptions / Pricing', 'Vendors', 'Uploads', 'Email', 'Storefront', 'Support'] as const;
+const storefrontTabs = ['Brand & logo', 'Banners', 'About', 'Music', 'Promotions', 'Theme'] as const;
+const DEFAULT_THEME: StorefrontTheme = { preset: 'default', primary: '#7c3aed', accent: '#db2777', decorationImage: '', mobileBackground: true };
+const CHRISTMAS_THEME: StorefrontTheme = { preset: 'christmas', primary: '#b91c1c', accent: '#15803d', decorationImage: '', mobileBackground: true };
 
 export default function AdminSettingsSection({ brand, banners, about, music, productsLoading }: Props) {
+    const { setBrand } = useBranding();
     const [tab, setTab] = useState<(typeof tabs)[number]>('General');
+    const [storefrontTab, setStorefrontTab] = useState<(typeof storefrontTabs)[number]>('Brand & logo');
     const [whatsapp, setWhatsapp] = useState('');
     const [emailEnabled, setEmailEnabled] = useState(true);
     const [onboarding, setOnboarding] = useState<VendorOnboardingSettings>(DEFAULT_VENDOR_ONBOARDING_SETTINGS);
@@ -39,10 +47,13 @@ export default function AdminSettingsSection({ brand, banners, about, music, pro
     const [uploadLimits, setUploadLimits] = useState<UploadLimits>(DEFAULT_UPLOAD_LIMITS);
     const [message, setMessage] = useState('');
     const [saving, setSaving] = useState(false);
+    const [support, setSupport] = useState<SupportSettings>({ email: '', phone: '', whatsapp: '', hours: '', instructions: '' });
+    const [storefrontTheme, setStorefrontTheme] = useState<StorefrontTheme>(brand.theme || DEFAULT_THEME);
+    const [removeDecorationImage, setRemoveDecorationImage] = useState(false);
 
     useEffect(() => {
-        void Promise.all([getAdminWhatsAppAction(), getEmailNotificationsEnabledAction(), getVendorApplicationSettingsAction(), getVendorPricingAdminAction(), getUploadLimitsAction()]).then(([phone, enabled, billing, data, limits]) => {
-            setWhatsapp(phone); setEmailEnabled(enabled); setOnboarding(billing); setPricing(data.pricing); setVendors(data.vendors); setUploadLimits(limits);
+        void Promise.all([getAdminWhatsAppAction(), getEmailNotificationsEnabledAction(), getVendorApplicationSettingsAction(), getVendorPricingAdminAction(), getUploadLimitsAction(), getSupportSettingsAdminAction()]).then(([phone, enabled, billing, data, limits, supportSettings]) => {
+            setWhatsapp(phone); setEmailEnabled(enabled); setOnboarding(billing); setPricing(data.pricing); setVendors(data.vendors); setUploadLimits(limits); setSupport(supportSettings);
         }).catch(error => setMessage(error instanceof Error ? error.message : 'Could not load settings.'));
     }, []);
 
@@ -69,6 +80,7 @@ export default function AdminSettingsSection({ brand, banners, about, music, pro
       <div><h2 className="text-2xl font-black">Settings</h2><p className="mt-1 text-sm text-slate-500">Store configuration, vendor plans, payments, and communication.</p></div>
       <div role="tablist" aria-label="Settings sections" className="flex flex-wrap gap-2">{tabs.map(item => <button key={item} role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setMessage(''); }} className={`rounded-xl px-4 py-2.5 text-sm font-bold ${tab === item ? 'bg-violet-700 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>{item}</button>)}</div>
       {message && <p role="status" className="rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm font-semibold text-violet-900">{message}</p>}
+      {tab === 'Subscriptions / Pricing' && <p className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm leading-6 text-violet-950">You control both package sizes and prices here. For example, set a plan to <strong>5 product slots</strong> and <strong>₦4,500</strong> for a five-product plan. For a category bundle, set Extra category quantity to <strong>5</strong> and its price to <strong>₦4,500</strong>; vendors will select five categories before submitting the payment request.</p>}
       {tab === 'Uploads' && <section className="max-w-2xl rounded-2xl border bg-white p-5"><h3 className="text-lg font-black">Image upload limits</h3><p className="mt-1 text-sm leading-6 text-slate-600">Applies to product photos, vendor logos, banners, brand logos, and the About photo. Images are converted to WebP and resized before upload.</p><div className="mt-4 grid gap-3 sm:grid-cols-2"><Field label="Minimum image size (KB)" value={uploadLimits.minimum_kb} onChange={value => setUploadLimits(current => ({ ...current, minimum_kb: Number(value) }))}/><Field label="Maximum image size (KB)" value={uploadLimits.maximum_kb} onChange={value => setUploadLimits(current => ({ ...current, maximum_kb: Number(value) }))}/></div><p className="mt-2 text-xs text-slate-500">Current allowed range: {formatUploadLimit(uploadLimits.minimum_kb)} to {formatUploadLimit(uploadLimits.maximum_kb)} per image. Maximum is capped at 70 KB to match product image storage.</p><button disabled={saving} onClick={() => void save(async () => { const result = await saveUploadLimitsAction(uploadLimits); if (!result.success) throw new Error('Could not save image upload limits.'); setUploadLimits(result.limits); }, 'Image upload limits saved.')} className="mt-4 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Save upload limits</button></section>}
 
       {tab === 'General' && <section className="rounded-2xl border bg-white p-5"><h3 className="text-lg font-black">Store contact</h3><label className="mt-4 block max-w-xl text-sm font-semibold">Admin WhatsApp number, with country code<input value={whatsapp} onChange={event => setWhatsapp(event.target.value)} placeholder="2348012345678" className="mt-1 w-full rounded-xl border px-4 py-3"/></label><button disabled={saving} onClick={() => void save(async () => { const result = await saveAdminWhatsAppAction(whatsapp); if (!result.success) throw new Error(result.error); }, 'Admin WhatsApp saved.')} className="mt-3 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Save contact</button></section>}
@@ -81,7 +93,41 @@ export default function AdminSettingsSection({ brand, banners, about, music, pro
 
       {tab === 'Email' && <section className="rounded-2xl border bg-white p-5"><h3 className="text-lg font-black">Email notifications</h3><p className="mt-1 text-sm text-slate-500">Controls invitations and account recovery email sent through Supabase Auth.</p><label className="mt-4 flex items-center gap-3 text-sm font-bold"><input type="checkbox" checked={emailEnabled} onChange={event => setEmailEnabled(event.target.checked)}/>Enable email notifications</label><button disabled={saving} onClick={() => void save(async () => { const result = await saveEmailNotificationsEnabledAction(emailEnabled); if (!result.success) throw new Error('Could not save email settings.'); }, 'Email setting saved.')} className="mt-3 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Save email setting</button></section>}
 
-      {tab === 'Storefront' && <div className="space-y-5">{productsLoading ? <p className="rounded-xl border bg-white p-5 text-sm text-slate-500">Loading storefront settings…</p> : <><BannerManager initialSettings={banners} uploadLimits={uploadLimits}/><BrandManager initialBrand={brand} uploadLimits={uploadLimits}/>{about && <AboutManager initialProfile={about} uploadLimits={uploadLimits}/>}<MusicManager initialTracks={music}/><UpgradeAnnouncementManager/></>}</div>}
+      {tab === 'Support' && <section className="max-w-3xl rounded-2xl border bg-white p-5"><h3 className="text-lg font-black">Public support contact</h3><p className="mt-1 text-sm leading-6 text-slate-500">These details appear on the public Support page. Leave a contact blank to hide it.</p><div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold">Support email<input type="email" maxLength={254} value={support.email} onChange={event => setSupport(current => ({ ...current, email: event.target.value }))} placeholder="support@example.com" className="mt-1 w-full rounded-xl border px-4 py-3"/></label><label className="text-sm font-semibold">Phone number<input type="tel" maxLength={40} value={support.phone} onChange={event => setSupport(current => ({ ...current, phone: event.target.value }))} placeholder="+1 555 0100" className="mt-1 w-full rounded-xl border px-4 py-3"/></label><label className="text-sm font-semibold sm:col-span-2">WhatsApp number<input type="tel" maxLength={20} value={support.whatsapp} onChange={event => setSupport(current => ({ ...current, whatsapp: event.target.value }))} placeholder="2348012345678" className="mt-1 w-full rounded-xl border px-4 py-3"/><span className="mt-1 block text-xs font-normal text-slate-500">Include country code without spaces, for example 2348012345678.</span></label><label className="text-sm font-semibold sm:col-span-2">Support hours<textarea rows={2} maxLength={300} value={support.hours} onChange={event => setSupport(current => ({ ...current, hours: event.target.value }))} placeholder="Monday–Friday, 9am–5pm WAT" className="mt-1 w-full rounded-xl border px-4 py-3"/></label><label className="text-sm font-semibold sm:col-span-2">Contact instructions<textarea rows={4} maxLength={2000} value={support.instructions} onChange={event => setSupport(current => ({ ...current, instructions: event.target.value }))} placeholder="Tell customers what to include when contacting support." className="mt-1 w-full rounded-xl border px-4 py-3"/></label></div><button disabled={saving} onClick={() => void save(async () => { const result = await saveSupportSettingsAction(support); if (!result.success) throw new Error(result.error); setSupport(result.support); }, 'Support contact information saved.')} className="mt-4 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Save support details</button></section>}
+
+      {tab === 'Storefront' && <div className="space-y-5">
+        <div><h3 className="text-lg font-black">Storefront content</h3><p className="mt-1 text-sm text-slate-500">Manage the parts shoppers see, grouped by content type.</p></div>
+        <div role="tablist" aria-label="Storefront settings" className="flex flex-wrap gap-2">{storefrontTabs.map(item => <button key={item} role="tab" aria-selected={storefrontTab === item} onClick={() => setStorefrontTab(item)} className={`rounded-xl px-4 py-2.5 text-sm font-bold ${storefrontTab === item ? 'bg-slate-950 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>{item}</button>)}</div>
+        {productsLoading && ['Brand & logo', 'Banners', 'About', 'Music'].includes(storefrontTab) ? <p className="rounded-xl border bg-white p-5 text-sm text-slate-500">Loading storefront settings…</p> : <>
+          {storefrontTab === 'Brand & logo' && <BrandManager initialBrand={brand} uploadLimits={uploadLimits}/>}
+          {storefrontTab === 'Banners' && <BannerManager initialSettings={banners} uploadLimits={uploadLimits}/>}
+          {storefrontTab === 'About' && (about ? <AboutManager initialProfile={about} uploadLimits={uploadLimits}/> : <p className="rounded-xl border bg-white p-5 text-sm text-slate-500">About settings are unavailable.</p>)}
+          {storefrontTab === 'Music' && <MusicManager initialTracks={music}/>}
+          {storefrontTab === 'Promotions' && <UpgradeAnnouncementManager/>}
+          {storefrontTab === 'Theme' && <section className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h3 className="text-lg font-black">Storefront colors and seasonal look</h3>
+            <p className="mt-1 text-sm leading-6 text-slate-600">Choose a palette and optional festive artwork. The artwork sits in the outer side margins, including beside the navigation on wide screens, with a subtle mobile background option.</p>
+            <form onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); data.set('preset', storefrontTheme.preset); data.set('primary', storefrontTheme.primary); data.set('accent', storefrontTheme.accent); data.set('mobile_background', String(storefrontTheme.mobileBackground)); data.set('remove_decoration_image', String(removeDecorationImage)); void save(async () => { const result = await saveStorefrontThemeAction(data); if (!result.success) throw new Error(result.error); setStorefrontTheme(result.theme); setRemoveDecorationImage(false); setBrand({ ...brand, theme: result.theme }); }, 'Storefront theme saved and applied.'); }} className="mt-4 space-y-5">
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" aria-pressed={storefrontTheme.preset === 'default'} onClick={() => setStorefrontTheme(current => ({ ...DEFAULT_THEME, decorationImage: current.decorationImage, mobileBackground: current.mobileBackground }))} className={`rounded-xl border px-4 py-3 text-sm font-bold ${storefrontTheme.preset === 'default' ? 'border-violet-500 bg-violet-50 text-violet-900' : 'border-slate-200'}`}>Classic violet</button>
+              <button type="button" aria-pressed={storefrontTheme.preset === 'christmas'} onClick={() => setStorefrontTheme(current => ({ ...CHRISTMAS_THEME, decorationImage: current.decorationImage, mobileBackground: current.mobileBackground }))} className={`rounded-xl border px-4 py-3 text-sm font-bold ${storefrontTheme.preset === 'christmas' ? 'border-red-500 bg-red-50 text-red-900' : 'border-slate-200'}`}>Christmas / December</button>
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 text-sm font-bold">Primary color<input type="color" value={storefrontTheme.primary} onChange={event => setStorefrontTheme(current => ({ ...current, preset: 'custom', primary: event.target.value }))} className="h-11 w-16 cursor-pointer rounded-lg border-0 bg-transparent"/></label>
+              <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 text-sm font-bold">Accent color<input type="color" value={storefrontTheme.accent} onChange={event => setStorefrontTheme(current => ({ ...current, preset: 'custom', accent: event.target.value }))} className="h-11 w-16 cursor-pointer rounded-lg border-0 bg-transparent"/></label>
+            </div>
+            <div className="mt-4 flex items-center gap-3 rounded-2xl bg-slate-50 p-4"><span className="rounded-xl px-4 py-2 text-sm font-bold text-white" style={{ backgroundColor: storefrontTheme.primary }}>Navigation preview</span><span className="text-sm font-black" style={{ color: storefrontTheme.accent }}>Accent text</span></div>
+            <label className="block text-sm font-semibold text-slate-700">Festive side artwork <span className="font-normal text-slate-500">(optional)</span>
+              <input name="decoration_image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={async event => { const input = event.currentTarget; input.disabled = true; setMessage('Preparing festive image…'); try { await optimizeImageInput(input); setMessage(''); } catch (error) { input.value = ''; setMessage(error instanceof Error ? error.message : 'Could not prepare the festive image.'); } finally { input.disabled = false; } }} className="mt-2 block w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:font-bold file:text-violet-800"/>
+              <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">Use a tall, light decorative image or border. It will be stored with the existing image upload limits ({formatUploadLimit(uploadLimits.minimum_kb)}–{formatUploadLimit(uploadLimits.maximum_kb)} after compression).</span>
+            </label>
+            {storefrontTheme.decorationImage && <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3">{!removeDecorationImage && <img src={storefrontTheme.decorationImage} alt="Current festive side artwork" className="h-20 w-20 rounded-lg border bg-white object-cover"/>}<label className="flex items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={removeDecorationImage} onChange={event => setRemoveDecorationImage(event.target.checked)}/>Remove current artwork</label></div>}
+            <label className="flex items-start gap-3 text-sm font-semibold text-slate-700"><input type="checkbox" checked={storefrontTheme.mobileBackground} onChange={event => setStorefrontTheme(current => ({ ...current, mobileBackground: event.target.checked }))} className="mt-1 accent-violet-700"/><span>Show a subtle version behind content on mobile screens</span></label>
+            <button type="submit" disabled={saving} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Saving theme…' : 'Save storefront theme'}</button>
+            </form>
+          </section>}
+        </>}
+      </div>}
     </div>;
 }
 

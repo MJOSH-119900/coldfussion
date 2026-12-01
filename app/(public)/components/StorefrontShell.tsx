@@ -17,10 +17,14 @@ export default function StorefrontShell() {
         pathname.startsWith('/product/') ||
         (pathname.startsWith('/vendor/') && !pathname.startsWith('/vendor/dashboard') && !pathname.startsWith('/vendor/login')) ||
         pathname === '/about' ||
+        pathname === '/support' ||
+        pathname.startsWith('/search') ||
         pathname === '/faq' ||
         pathname === '/wishlist' ||
         pathname === '/cart' ||
-        pathname === '/checkout';
+        pathname === '/checkout' ||
+        pathname.startsWith('/order-confirmation/') ||
+        pathname.startsWith('/password-reset/');
 
     return (
         <>

@@ -47,7 +47,18 @@ export default function VendorUpgradeRequestsManager() {
       try {
         const purchase = JSON.parse(request.requested_value);
         if (purchase.planKey) detail = `${purchase.planKey} plan · ${purchase.durationDays} days · ${purchase.quantity} product slots`;
-        else if (request.request_type === 'extra_brand') { const value = JSON.parse(purchase.value); detail = `${value.category} / ${value.brand}`; }
+        else if (request.request_type === 'extra_brand') { const value = JSON.parse(purchase.value); detail = [value.category, value.subcategory, value.brand ? `Brand: ${value.brand}` : ''].filter(Boolean).join(' · '); }
+        else if (request.request_type === 'extra_category') {
+          let categories: string[];
+          try {
+            const parsed = JSON.parse(purchase.value);
+            categories = Array.isArray(parsed.categories) ? parsed.categories : [purchase.value];
+            detail = categories.map((category: string) => {
+              const requested = parsed.details?.[category];
+              return [category, requested?.subcategory, requested?.brand ? `Brand: ${requested.brand}` : ''].filter(Boolean).join(' · ');
+            }).join(' | ');
+          } catch { categories = [purchase.value]; detail = categories.join(', '); }
+        }
         else if (request.request_type === 'featured_boost') detail = `${purchase.value} · ${purchase.durationDays} days`;
         else if (purchase.value !== undefined) detail = `${purchase.value}${purchase.quantity ? ` · ${purchase.quantity} units` : ''}`;
       } catch { if (!detail) detail = '30 day extension'; }
