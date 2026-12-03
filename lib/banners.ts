@@ -2,12 +2,15 @@ import path from 'path';
 import { uploadStoreAsset, deleteStoreAsset, deleteStoreAssetIfUnused } from '../server/storage';
 import { getUploadLimits } from './upload-limits-server';
 import type { BannerIntervalUnit, BannerSettings, BannerSlide } from '../app/(public)/components/types/store';
+import type { Product } from '../app/(public)/components/types/store';
 import { nextId, readJson, updateJson } from './json-store';
+import { prisma } from '../server/db';
 
 const DEFAULT_SETTINGS: BannerSettings = {
     slides: [],
     intervalValue: 5,
     intervalUnit: 'seconds',
+    featuredProductIds: [],
 };
 
 
@@ -18,7 +21,7 @@ export async function getBannerSettings(): Promise<BannerSettings> {
             if (!slide || typeof slide !== 'object') return false;
             const item = slide as Record<string, unknown>;
             return ['id', 'title', 'description', 'image', 'button_label', 'button_url']
-                .every(key => typeof item[key] === 'string');
+                .every(key => typeof item[key] === 'string') && (item.product_id === undefined || typeof item.product_id === 'string');
         })
         : DEFAULT_SETTINGS.slides;
     const intervalValue = Number(settings.banner_interval_value);
@@ -26,6 +29,7 @@ export async function getBannerSettings(): Promise<BannerSettings> {
     const multiplier = intervalUnit === 'days' ? 86400 : intervalUnit === 'hours' ? 3600 : 1;
     return {
         slides,
+        featuredProductIds: Array.isArray(settings.featured_product_order) ? [...new Set(settings.featured_product_order.filter((id): id is string => typeof id === 'string'))] : [],
         intervalValue: Number.isInteger(intervalValue) && intervalValue > 0 && intervalValue * multiplier <= 365 * 86400
             ? intervalValue
             : DEFAULT_SETTINGS.intervalValue,
@@ -38,15 +42,21 @@ export async function getBannerSettings(): Promise<BannerSettings> {
 export async function saveBanner(
     input: Omit<BannerSlide, 'id' | 'image'> & { id?: string; image?: string; file?: File },
 ): Promise<BannerSlide> {
-    const title = input.title.trim();
-    if (!title) throw new Error('Enter a banner heading.');
-    if (title.length > 120 || input.description.length > 300 || input.button_label.length > 40 || input.button_url.length > 500) {
+    const productId = input.product_id?.trim() || '';
+    const selectedProduct = productId ? (await readJson<Product[]>('products.json', [])).find(product => product.id === productId) : undefined;
+    if (productId && !selectedProduct) throw new Error('The selected product could not be found.');
+    const title = selectedProduct?.title || input.title.trim();
+    const description = selectedProduct?.description || input.description.trim();
+    const buttonLabel = selectedProduct ? 'View product' : input.button_label.trim();
+    const buttonUrl = selectedProduct ? `/product/${selectedProduct.id}` : input.button_url.trim();
+    if (!title) throw new Error('Enter a banner heading or choose a product.');
+    if (title.length > 120 || description.length > 300 || buttonLabel.length > 40 || buttonUrl.length > 500) {
         throw new Error('One or more banner fields exceed the allowed length.');
     }
-    if (input.button_url && !(
-        input.button_url.startsWith('/') && !input.button_url.startsWith('//')
-        || input.button_url.startsWith('#')
-        || /^https?:\/\/\S+$/i.test(input.button_url)
+    if (buttonUrl && !(
+        buttonUrl.startsWith('/') && !buttonUrl.startsWith('//')
+        || buttonUrl.startsWith('#')
+        || /^https?:\/\/\S+$/i.test(buttonUrl)
     )) {
         throw new Error('Use a relative link or a full HTTP/HTTPS URL for the banner button.');
     }
@@ -55,7 +65,7 @@ export async function saveBanner(
     const existing = input.id ? settings.slides.find(slide => slide.id === input.id) : undefined;
     if (input.id && !existing) throw new Error('Banner not found.');
 
-    let image = existing?.image || '';
+    let image = selectedProduct?.images?.[0] || existing?.image || '';
     let uploadedPath = '';
     if (input.file && input.file.size > 0) {
         const limits = await getUploadLimits();
@@ -81,14 +91,15 @@ export async function saveBanner(
         image = uploadedPath;
     }
 
-    if (!image) throw new Error('Choose an image for this banner.');
+    if (!image) throw new Error(selectedProduct ? 'This product has no image for the banner. Add a product image first.' : 'Choose an image for this banner.');
     const slide: BannerSlide = {
         id: existing?.id || await nextId('BAN', 4, 'banner'),
         title,
-        description: input.description.trim(),
+        description,
         image,
-        button_label: input.button_label.trim(),
-        button_url: input.button_url.trim(),
+        button_label: buttonLabel,
+        button_url: buttonUrl,
+        ...(selectedProduct ? { product_id: selectedProduct.id } : {}),
     };
     try {
         await updateJson<Record<string, unknown>>('site_settings.json', current => {
@@ -140,4 +151,18 @@ export async function saveBannerInterval(value: number, unit: BannerIntervalUnit
         banner_interval_unit: unit,
     }), {});
     return getBannerSettings();
+}
+
+export async function saveFeaturedProductOrder(productIds: string[]): Promise<string[]> {
+    const uniqueIds = [...new Set(productIds.filter(id => typeof id === 'string').map(id => id.trim()).filter(Boolean))].slice(0, 500);
+    if (uniqueIds.length) {
+        const now = new Date().toISOString();
+        const activeProducts = await prisma.product.findMany({
+            where: { id: { in: uniqueIds }, isFeatured: true, featuredUntil: { gt: now } },
+            select: { id: true },
+        });
+        if (activeProducts.length !== uniqueIds.length) throw new Error('The featured list changed. Refresh the page and try again.');
+    }
+    await updateJson<Record<string, unknown>>('site_settings.json', current => ({ ...current, featured_product_order: uniqueIds }), {});
+    return uniqueIds;
 }

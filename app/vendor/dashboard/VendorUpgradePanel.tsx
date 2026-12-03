@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createVendorUpgradeRequestAction, getVendorUpgradeRequestsAction } from '../../(admin)/admin/actions';
 import type { Product } from '../../(public)/components/types/store';
 import { getProductSubcategories, normalizeSelectedProductSubcategory, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
@@ -10,11 +10,11 @@ type UpgradeKey = `plan:${string}` | 'extra_brand' | 'extra_category' | 'extra_s
 type CategoryRequestDetail = { subcategory: string };
 
 const addonDescriptions: Record<string, string> = {
-  extra_category: 'Unlock another product category. You can tell the admin which subcategory and brand you plan to list there.',
-  extra_brand: 'Add one brand inside a main category that is already unlocked for your store. This does not add product slots.',
-  extra_slots: 'Add five product listing slots. This does not unlock a new category or brand.',
-  extra_image_views: 'Increase the number of images you can add to product listings.',
-  featured_boost: 'Promote one of your existing products in featured placements.',
+  extra_category: 'Unlock the selected new main category for your store. Your product slot limit does not change; include the subcategory you plan to list so the admin can review the request.',
+  extra_brand: 'Unlock one additional brand inside a category already approved for your store. For example, add Adidas to Fashion and Apparel. This does not add product slots.',
+  extra_slots: 'Permanently adds the package number of product slots to your account. For example, a 5-slot limit becomes 10. Unused slots remain available, and the remaining count goes down as you publish products.',
+  extra_image_views: 'Permanently raises the maximum images allowed on each product by the package quantity. For example, 3 becomes 4 images per product. It is not a shared image-credit pool.',
+  featured_boost: 'Promote one existing product in the rotating sponsored product banner on the storefront. The promotion starts after approval and lasts for the duration shown.',
 };
 
 export default function VendorUpgradePanel({ products, renewalOnly = false }: { products: Product[]; renewalOnly?: boolean }) {
@@ -29,8 +29,42 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
   const [productId, setProductId] = useState('');
   const [message, setMessage] = useState('');
   const [working, setWorking] = useState(false);
-  const refresh = async () => setData(await getVendorUpgradeRequestsAction());
-  useEffect(() => { void refresh().catch(error => setMessage(error instanceof Error ? error.message : 'Could not load upgrade requests.')); }, []);
+  const refresh = useCallback(async () => {
+    const nextData = await getVendorUpgradeRequestsAction();
+    setData(nextData);
+    return nextData;
+  }, []);
+  useEffect(() => {
+    let active = true;
+    let refreshing = false;
+    let hasLoaded = false;
+    const refreshData = async () => {
+      if (!active || refreshing || document.visibilityState === 'hidden') return;
+      refreshing = true;
+      try {
+        await refresh();
+        hasLoaded = true;
+      } catch (error) {
+        if (!hasLoaded) setMessage(error instanceof Error ? error.message : 'Could not load upgrade requests.');
+        else console.error('Could not refresh vendor access and payment requests', error);
+      } finally {
+        refreshing = false;
+      }
+    };
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refreshData();
+    };
+    void refreshData();
+    const interval = window.setInterval(() => { void refreshData(); }, 30000);
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [refresh]);
 
   const plans = data?.pricing.plans || [];
   const addons = data?.pricing.addons || [];
@@ -103,6 +137,7 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
     {data?.entitlements && <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
       <p className="text-xs font-black uppercase tracking-wide text-slate-500">Your current access</p>
       <p className="mt-1 text-sm font-semibold text-slate-800">{data.entitlements.max_products ?? 'Legacy'} product slots <span className="px-1 text-slate-300">·</span> {unlockedCategories.length ? unlockedCategories.join(', ') : 'Existing product approvals'} <span className="px-1 text-slate-300">·</span> {data.entitlements.allowed_brands?.length ? data.entitlements.allowed_brands.join(', ') : 'Existing product approvals'}{data.entitlements.subscription_expires_at ? ` · Expires ${new Date(data.entitlements.subscription_expires_at).toLocaleDateString()}` : ''}</p>
+      {data.entitlements.max_products !== null && <p className="mt-2 text-xs font-bold text-violet-800">Usage: {data.entitlements.published_products} of {data.entitlements.max_products} product slots used · {data.entitlements.remaining_product_slots} remaining · up to {data.entitlements.max_product_images || 3} images per product.</p>}
     </div>}
     {data?.entitlements?.subscription_expires_at && <SubscriptionCountdown expiresAt={data.entitlements.subscription_expires_at}/>}
     {data?.entitlements?.subscription_plan && data.entitlements.subscription_expires_at && <aside className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4"><h3 className="text-sm font-black text-amber-950">Subscription payment reminders</h3><p className="mt-1 text-xs leading-5 text-amber-900">Manual {data.entitlements.subscription_plan === 'annually' ? 'annual' : 'monthly'} plan reminders are scheduled for {data.entitlements.subscription_plan === 'annually' ? '30 days, 7 days, 2 days, and on the expiry date' : '7 days, 3 days, 1 day, and on the expiry date'}. Renew by submitting a bank transfer request above.</p>{data.reminders?.length ? <div className="mt-3 space-y-2">{data.reminders.map(reminder => <div key={reminder.id} className="rounded-lg border border-amber-100 bg-white px-3 py-2 text-xs"><p className="font-bold text-slate-800">{reminder.days_before_expiry === 0 ? 'Expiry day reminder' : `${reminder.days_before_expiry} days before expiry`}</p><p className="mt-1 text-slate-600">{reminder.email_status === 'sent' ? 'Email sent' : reminder.email_status === 'disabled' ? 'Dashboard reminder shown; email notifications are disabled' : reminder.email_status === 'not_configured' ? 'Dashboard reminder shown; email delivery is not configured' : reminder.email_status === 'failed' ? 'Dashboard reminder shown; email delivery failed' : 'Reminder scheduled'}</p></div>)}</div> : <p className="mt-2 text-xs text-amber-900">No reminder is due yet. These notices will appear here as the expiry date approaches.</p>}</aside>}
@@ -128,7 +163,7 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
         {addons.map(addon => {
           const key = addon.key as UpgradeKey;
           return <button key={addon.key} type="button" aria-pressed={selectedType === key} onClick={() => chooseType(key)} className={`rounded-xl border p-4 text-left transition ${selectedType === key ? 'border-violet-500 bg-violet-50 ring-2 ring-violet-100' : 'border-slate-200 hover:border-violet-300'}`}>
-            <span className="block font-black text-slate-950">{addon.label}</span>
+            <span className="block font-black text-slate-950">{addon.key === 'extra_image_views' ? 'Extra images per product' : addon.label}</span>
             <span className="mt-2 block text-xl font-black text-slate-950">₦{addon.price.toLocaleString()}</span>
             <span className="mt-1 block text-xs leading-5 text-slate-600">{addonDescriptions[addon.key]}{addon.duration_days ? ` Active for ${addon.duration_days} days.` : ''}{addon.key === 'extra_category' ? ` Package includes ${addon.quantity} ${addon.quantity === 1 ? 'category' : 'categories'}.` : addon.key === 'extra_slots' ? ` Adds ${addon.quantity} product slots.` : addon.key === 'extra_image_views' ? ` Adds ${addon.quantity} image slot(s) per product.` : ''}</span>
           </button>;
@@ -139,7 +174,7 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
 
     <div className="mt-6 rounded-xl border border-slate-200 p-4 sm:p-5">
       <p className="text-xs font-black uppercase tracking-wide text-slate-500">Your selection</p>
-      <h3 className="mt-1 text-lg font-black text-slate-950">{selectedPlan?.label || selectedAddon?.label || 'Select an available plan or add-on'}</h3>
+      <h3 className="mt-1 text-lg font-black text-slate-950">{selectedPlan?.label || (selectedAddon?.key === 'extra_image_views' ? 'Extra images per product' : selectedAddon?.label) || 'Select an available plan or add-on'}</h3>
       {selectedPlan && <p className="mt-1 text-sm font-bold text-violet-800">₦{selectedPlan.price.toLocaleString()} · {selectedPlan.duration_days} days · {selectedPlan.max_products} product slots</p>}
       {selectedAddon && <p className="mt-1 text-sm font-bold text-violet-800">₦{selectedAddon.price.toLocaleString()}{selectedAddon.duration_days ? ` · ${selectedAddon.duration_days} days` : ''}</p>}
       {planOrAddonDescription && <p className="mt-2 text-sm leading-6 text-slate-600">{planOrAddonDescription}</p>}
@@ -184,7 +219,16 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
     </div>
 
     {data?.payment_instructions && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4"><p className="text-xs font-black uppercase tracking-wide text-amber-900">Bank transfer details</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-amber-950">{data.payment_instructions}</p></div>}
-    <section className="mt-5"><h3 className="text-sm font-black text-slate-900">Your payment requests</h3><div className="mt-2 space-y-2">{data?.requests.map(request => <div key={request.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3 text-sm"><span className="font-semibold">{request.request_type === 'monthly_renewal' ? 'Subscription renewal' : addons.find(item => item.key === request.request_type)?.label || request.request_type} · {request.reference_code} · ₦{request.amount_naira.toLocaleString()}</span><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${request.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : request.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{request.status}</span></div>)}{data && !data.requests.length && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">You don’t have any payment requests yet.</p>}</div></section>
+    <section className="mt-5"><h3 className="text-sm font-black text-slate-900">Your purchases and requests</h3><div className="mt-2 space-y-2">{data?.requests.map(request => {
+      const status = request.activation ? request.activation.active ? 'active' : 'expired' : request.status;
+      const label = request.request_type === 'monthly_renewal' ? 'Subscription renewal' : request.request_type === 'extra_image_views' ? 'Extra images per product' : addons.find(item => item.key === request.request_type)?.label || request.request_type;
+      return <article key={request.id} className="rounded-lg border border-slate-100 p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold">{label} · {request.reference_code} · ₦{request.amount_naira.toLocaleString()}</span><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${status === 'active' ? 'bg-emerald-100 text-emerald-800' : status === 'approved' ? 'bg-emerald-100 text-emerald-800' : status === 'rejected' || status === 'expired' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{status}</span></div>
+        {request.activation && <p className={`mt-2 text-xs font-semibold ${request.activation.active ? 'text-emerald-800' : 'text-slate-500'}`}>{request.activation.message}</p>}
+        {request.request_type === 'featured_boost' && request.activation && <p className="mt-1 text-xs text-slate-600">Reach: {(request.activation.impressions || 0).toLocaleString()} unique views Â· {(request.activation.clicks || 0).toLocaleString()} clicks</p>}
+        <p className="mt-1 text-[11px] text-slate-400">Requested {new Date(request.created_at).toLocaleDateString()}</p>
+      </article>;
+    })}{data && !data.requests.length && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">You don’t have any payment requests yet.</p>}</div></section>
   </section>;
 }
 

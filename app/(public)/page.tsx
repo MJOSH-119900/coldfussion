@@ -4,20 +4,18 @@ import { readJson } from '../../lib/json-store';
 import { Product } from './components/types/store';
 import { getBannerSettings } from '../../lib/banners';
 import { getBrandSettings } from '../../lib/branding';
-import { getOwnerAbout } from '../../lib/about';
 import { isVendorAccessActive } from '../../lib/vendor-onboarding';
 import { getFairProductsAction } from './components/public-actions';
 import { ADMIN_STORE_VENDOR_ID } from '../../lib/latest-products';
 export default function PublicStorefront() { return <Suspense fallback={<main className="min-h-screen p-8 text-center"><p className="font-semibold">Loading storefront...</p></main>}><StorefrontContent /></Suspense>; }
 async function StorefrontContent() {
-    const [products, orders, analytics, vendors, bannerSettings, brand, ownerAbout, fairPage] = await Promise.all([
+    const [products, orders, analytics, vendors, bannerSettings, brand, fairPage] = await Promise.all([
         readJson<Product[]>('products.json', []),
         readJson<any[]>('orders.json', []),
         readJson<any[]>('analytics.json', []),
         readJson<any[]>('vendors.json', []),
         getBannerSettings(),
         getBrandSettings(),
-        getOwnerAbout(),
         getFairProductsAction({ page_limit: 20, page_offset: 0 }),
     ]);
     const sold = new Map<string, number>();
@@ -54,7 +52,6 @@ async function StorefrontContent() {
                 trendingProducts={trending}
                 currentYear={new Date().getFullYear()}
                 bannerSettings={bannerSettings}
-                ownerAbout={ownerAbout}
             />
         </>
     );

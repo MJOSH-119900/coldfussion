@@ -1,5 +1,6 @@
 import 'server-only';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { readJson } from './json-store';
 import { createSupabaseServerClient } from '../server/supabase';
 import { createSupabaseAdminClient } from '../server/supabase-admin';
@@ -85,13 +86,14 @@ export async function requireRole(role: 'admin' | 'vendor') {
 
 export async function requireAdmin() {
     const session = await getSession();
-    if (!session || (session.role !== 'admin' && session.role !== 'super_admin')) throw new Error('Unauthorized');
+    if (!session || (session.role !== 'admin' && session.role !== 'super_admin')) redirect('/admin/login');
     return session;
 }
 
 export async function requireSuperAdmin() {
     const session = await getSession();
-    if (!session || session.role !== 'super_admin') throw new Error('Unauthorized');
+    if (!session) redirect('/admin/login');
+    if (session.role !== 'super_admin') redirect('/admin');
     return session;
 }
 

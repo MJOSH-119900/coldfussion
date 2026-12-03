@@ -1,16 +1,16 @@
 'use client';
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import ProductCard from './ProductCard';
 import GiveawayPopup from './GiveawayPopup';
-import AboutPortraitPlaceholder from './AboutPortraitPlaceholder';
 import { useBranding } from './BrandingProvider';
-import { BannerSettings, OwnerAbout, Product } from './types/store';
+import { BannerSettings, Product } from './types/store';
 import { matchesProductSearch, matchesStorefrontCategory, matchesStorefrontSubcategory, normalizeProductMainCategory, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
 import { getFairProductsAction } from './public-actions';
 import { normalizeLatestProducts } from '../../../lib/latest-products';
 import { FaArrowLeft, FaArrowRight, FaChevronDown, FaMagnifyingGlass, FaSliders, FaXmark } from 'react-icons/fa6';
+const SPONSORED_SET_SIZE = 5;
 function ProductRail({ title, subtitle, products }: {
     title: string;
     subtitle: string;
@@ -75,7 +75,7 @@ function selectRailProducts(candidates: Product[], alreadyShown: Set<string>, li
     return selected;
 }
 
-export default function Storefront({ products, initialFeedProducts = products, brandOptions = [], fairRpcReady = false, topSellingProducts = [], trendingProducts = [], currentYear, bannerSettings, ownerAbout }: {
+export default function Storefront({ products, initialFeedProducts = products, brandOptions = [], fairRpcReady = false, topSellingProducts = [], trendingProducts = [], currentYear, bannerSettings }: {
     products: Product[];
     initialFeedProducts?: Product[];
     brandOptions?: string[];
@@ -84,7 +84,6 @@ export default function Storefront({ products, initialFeedProducts = products, b
     trendingProducts?: Product[];
     currentYear: number;
     bannerSettings: BannerSettings;
-    ownerAbout: OwnerAbout;
 }) {
     const router = useRouter();
     const categoryBarRef = useRef<HTMLDivElement>(null);
@@ -105,14 +104,38 @@ export default function Storefront({ products, initialFeedProducts = products, b
     const [filtersOpen, setFiltersOpen] = useState(false);
     const { brand } = useBranding();
     const [activeBanner, setActiveBanner] = useState(0);
+    const [activeFeatured, setActiveFeatured] = useState(0);
     const [featuredNow, setFeaturedNow] = useState(0);
+    const [sponsoredVisitorId, setSponsoredVisitorId] = useState('');
+    const [sponsoredRotationOffset, setSponsoredRotationOffset] = useState<number | null>(null);
     const [feedProducts, setFeedProducts] = useState(initialFeedProducts);
     const [feedLoading, setFeedLoading] = useState(false);
     const [feedError, setFeedError] = useState('');
     const [hasMore, setHasMore] = useState(fairRpcReady && initialFeedProducts.length === 20);
     const requestSequence = useRef(0);
     const initializedRpc = useRef(false);
+    const spotlightRef = useRef<HTMLElement | null>(null);
+    const trackedSponsoredEvents = useRef(new Set<string>());
     const banners = bannerSettings.slides;
+    const allSponsoredFeaturedProducts = useMemo(
+        () => {
+            if (!featuredNow) return [];
+            const rank = new Map(bannerSettings.featuredProductIds.map((id, index) => [id, index]));
+            return products
+                .filter(product => product.is_featured && product.featured_until && Date.parse(product.featured_until) > featuredNow)
+                .sort((a, b) => (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+        },
+        [products, featuredNow, bannerSettings.featuredProductIds],
+    );
+    const sponsoredFeaturedProducts = useMemo(() => {
+        if (!allSponsoredFeaturedProducts.length || sponsoredRotationOffset === null) return [];
+        const offset = sponsoredRotationOffset % allSponsoredFeaturedProducts.length;
+        const count = Math.min(SPONSORED_SET_SIZE, allSponsoredFeaturedProducts.length);
+        return Array.from({ length: count }, (_, index) => allSponsoredFeaturedProducts[(offset + index) % allSponsoredFeaturedProducts.length]);
+    }, [allSponsoredFeaturedProducts, sponsoredRotationOffset]);
+    const spotlightProduct = sponsoredFeaturedProducts.length
+        ? sponsoredFeaturedProducts[activeFeatured % sponsoredFeaturedProducts.length]
+        : undefined;
     const intervalMultiplier = bannerSettings.intervalUnit === 'days' ? 86400000 : bannerSettings.intervalUnit === 'hours' ? 3600000 : 1000;
     const rotationMs = bannerSettings.intervalValue * intervalMultiplier;
     useEffect(() => {
@@ -120,6 +143,66 @@ export default function Storefront({ products, initialFeedProducts = products, b
         const timer = window.setInterval(() => setFeaturedNow(Date.now()), 60_000);
         return () => window.clearInterval(timer);
     }, []);
+    useEffect(() => {
+        const visitorKey = 'fussion-sponsored-visitor';
+        const sessionRotationKey = 'fussion-sponsored-rotation-offset';
+        const rotationCursorKey = 'fussion-sponsored-rotation-cursor';
+        let visitorId = '';
+        let rotationOffset = 0;
+        try {
+            visitorId = window.sessionStorage.getItem(visitorKey) || window.crypto.randomUUID();
+            window.sessionStorage.setItem(visitorKey, visitorId);
+            const currentOffset = window.sessionStorage.getItem(sessionRotationKey);
+            if (currentOffset !== null) {
+                rotationOffset = Math.max(0, Number(currentOffset) || 0);
+            } else {
+                rotationOffset = Math.max(0, Number(window.localStorage.getItem(rotationCursorKey)) || 0);
+                window.localStorage.setItem(rotationCursorKey, String(rotationOffset + SPONSORED_SET_SIZE));
+                window.sessionStorage.setItem(sessionRotationKey, String(rotationOffset));
+            }
+        } catch {
+            visitorId = `visit-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        }
+        setSponsoredVisitorId(visitorId);
+        setSponsoredRotationOffset(rotationOffset);
+    }, []);
+    useEffect(() => setActiveFeatured(0), [sponsoredFeaturedProducts.length]);
+    useEffect(() => {
+        if (sponsoredFeaturedProducts.length < 2) return;
+        const timeout = window.setTimeout(() => setActiveFeatured(current => (current + 1) % sponsoredFeaturedProducts.length), 7000);
+        return () => window.clearTimeout(timeout);
+    }, [activeFeatured, sponsoredFeaturedProducts.length]);
+    const recordSponsoredEvent = useCallback((type: 'sponsored_impression' | 'sponsored_click', product: Product) => {
+        if (!sponsoredVisitorId || !product.featured_until) return;
+        const key = `${type}:${product.id}:${product.featured_until}`;
+        if (trackedSponsoredEvents.current.has(key)) return;
+        trackedSponsoredEvents.current.add(key);
+        void fetch('/api/sponsored-analytics', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type, productId: product.id, visitorId: sponsoredVisitorId, featuredUntil: product.featured_until }),
+            keepalive: true,
+        }).then(response => { if (!response.ok) trackedSponsoredEvents.current.delete(key); }).catch(() => trackedSponsoredEvents.current.delete(key));
+    }, [sponsoredVisitorId]);
+    useEffect(() => {
+        const section = spotlightRef.current;
+        if (!section || !spotlightProduct || !sponsoredVisitorId) return;
+        let dwellTimer: ReturnType<typeof setTimeout> | undefined;
+        const observer = new IntersectionObserver(entries => {
+            const visible = entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= 0.5) && document.visibilityState === 'visible';
+            if (!visible) {
+                if (dwellTimer) clearTimeout(dwellTimer);
+                dwellTimer = undefined;
+                return;
+            }
+            if (!dwellTimer) dwellTimer = setTimeout(() => recordSponsoredEvent('sponsored_impression', spotlightProduct), 1000);
+        }, { threshold: [0.5] });
+        observer.observe(section);
+        return () => {
+            observer.disconnect();
+            if (dwellTimer) clearTimeout(dwellTimer);
+        };
+    }, [spotlightProduct, sponsoredVisitorId, recordSponsoredEvent]);
     useEffect(() => {
         if (!fairRpcReady) return;
         if (!initializedRpc.current) { initializedRpc.current = true; return; }
@@ -146,14 +229,9 @@ export default function Storefront({ products, initialFeedProducts = products, b
     }, [category, brandFilter, query, fairRpcReady]);
     useEffect(() => {
         if (banners.length < 2) return;
-        let timeout: ReturnType<typeof setTimeout>;
-        const rotate = () => {
-            setActiveBanner(current => (current + 1) % banners.length);
-            timeout = setTimeout(rotate, rotationMs);
-        };
-        timeout = setTimeout(rotate, rotationMs);
-        return () => clearTimeout(timeout);
-    }, [banners.length, rotationMs]);
+        const timeout = window.setTimeout(() => setActiveBanner(current => (current + 1) % banners.length), rotationMs);
+        return () => window.clearTimeout(timeout);
+    }, [activeBanner, banners.length, rotationMs]);
     const categoryCounts = useMemo(() => {
         const counts = new Map<string, number>();
         for (const product of products) {
@@ -486,24 +564,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
           </div>
         </section>)}
 
-      {banners.length ? (
-        <section aria-label="Featured banners" aria-roledescription="carousel" className="relative mt-2 overflow-hidden rounded-[2rem] bg-slate-950 text-white">
-          <img src={banners[activeBanner]?.image} alt="" className="absolute inset-0 h-full w-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/65 to-slate-950/20" />
-          <div className="relative flex min-h-[350px] items-center px-6 py-12 sm:min-h-[440px] sm:px-12 sm:py-16">
-            <div className="max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-[.25em] text-amber-300">Featured on {brand.companyName}</p>
-              <h1 className="mt-4 text-4xl font-black leading-tight tracking-tight sm:text-6xl">{banners[activeBanner]?.title}</h1>
-              {banners[activeBanner]?.description && <p className="mt-4 max-w-lg text-sm leading-6 text-slate-200 sm:text-base">{banners[activeBanner].description}</p>}
-              {banners[activeBanner]?.button_label && <Link href={banners[activeBanner].button_url || '#all-products'} className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-100">{banners[activeBanner].button_label} <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-700"/></Link>}
-            </div>
-          </div>
-          {banners.length > 1 && <div className="absolute bottom-5 right-6 flex items-center gap-2 sm:right-12" aria-label="Choose banner">
-            {banners.map((banner, index) => <button key={banner.id} type="button" onClick={() => setActiveBanner(index)} aria-label={`Show banner ${index + 1}`} aria-current={activeBanner === index ? 'true' : undefined} className={`h-2.5 rounded-full transition-all ${activeBanner === index ? 'w-8 bg-white' : 'w-2.5 bg-white/50 hover:bg-white/80'}`} />)}
-          </div>}
-        </section>
-      ) : (
-        <section className="relative overflow-hidden rounded-[2rem] bg-slate-950 px-6 py-12 text-white sm:px-12 sm:py-16">
+      {featuredNow > 0 && allSponsoredFeaturedProducts.length === 0 && <section className="relative overflow-hidden rounded-[2rem] bg-slate-950 px-6 py-12 text-white sm:px-12 sm:py-16">
           <div className="absolute -right-16 -top-28 h-80 w-80 rounded-full bg-violet-600/30 blur-3xl"/>
           <div className="relative max-w-2xl">
             <p style={{ color: 'var(--store-accent)' }} className="text-xs font-bold uppercase tracking-[.25em]">The {brand.companyName} edit</p>
@@ -511,8 +572,31 @@ export default function Storefront({ products, initialFeedProducts = products, b
             <p className="mt-4 max-w-lg text-sm leading-6 text-slate-300 sm:text-base">Discover standout tech, fashion and everyday essentials from trusted sellers.</p>
             <a href="#all-products" className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 hover:bg-violet-100">Explore products <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-700"/></a>
           </div>
-        </section>
-      )}
+        </section>}
+
+      {spotlightProduct && <section ref={spotlightRef} aria-label="Sponsored featured products" aria-roledescription={sponsoredFeaturedProducts.length > 1 ? 'carousel' : undefined} className="relative mt-8 grid overflow-hidden rounded-[2rem] bg-slate-950 text-white shadow-xl md:min-h-[340px] md:grid-cols-[1fr_1.1fr]">
+        <div className="relative min-h-56 bg-slate-900 md:min-h-[340px]">
+          {spotlightProduct.images?.[0] ? <img src={spotlightProduct.images[0]} alt={spotlightProduct.title} className="absolute inset-0 h-full w-full object-cover"/> : <div className="absolute inset-0 bg-gradient-to-br from-violet-900 to-slate-950"/>}
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 to-transparent md:bg-gradient-to-r md:from-transparent md:to-slate-950/20"/>
+        </div>
+        <div className="relative flex flex-col items-start justify-center p-6 sm:p-9">
+          <p className="rounded-full border border-amber-300/40 bg-amber-300/10 px-3 py-1 text-[10px] font-black uppercase tracking-[.18em] text-amber-200">Sponsored · Featured product</p>
+          <p className="mt-5 text-xs font-bold uppercase tracking-[.16em] text-violet-200">{normalizeProductMainCategory(spotlightProduct.category)}{spotlightProduct.brand ? ` · ${spotlightProduct.brand}` : ''}</p>
+          <h2 className="mt-2 line-clamp-2 text-3xl font-black sm:text-4xl">{spotlightProduct.title}</h2>
+          <p className="mt-3 line-clamp-3 max-w-xl text-sm leading-6 text-slate-300">{spotlightProduct.description}</p>
+          <div className="mt-6 flex w-full flex-wrap items-center justify-between gap-3">
+            <p className="text-xl font-black">₦{spotlightProduct.price.toLocaleString()}</p>
+            <div className="flex items-center gap-2">
+              {sponsoredFeaturedProducts.length > 1 && <>
+                <button type="button" onClick={() => setActiveFeatured(current => (current - 1 + sponsoredFeaturedProducts.length) % sponsoredFeaturedProducts.length)} aria-label="Previous featured product" className="grid h-10 w-10 place-items-center rounded-full border border-white/30 text-white hover:bg-white/10"><FaArrowLeft aria-hidden="true" className="h-3.5 w-3.5"/></button>
+                <span className="text-xs font-semibold text-slate-300">{activeFeatured % sponsoredFeaturedProducts.length + 1} / {sponsoredFeaturedProducts.length}</span>
+                <button type="button" onClick={() => setActiveFeatured(current => (current + 1) % sponsoredFeaturedProducts.length)} aria-label="Next featured product" className="grid h-10 w-10 place-items-center rounded-full border border-white/30 text-white hover:bg-white/10"><FaArrowRight aria-hidden="true" className="h-3.5 w-3.5"/></button>
+              </>}
+              <Link href={`/product/${spotlightProduct.id}`} onClick={() => recordSponsoredEvent('sponsored_click', spotlightProduct)} className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 hover:bg-violet-100">View product <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-700"/></Link>
+            </div>
+          </div>
+        </div>
+      </section>}
 
       <div id="latest"><ProductRail title="Latest drops" subtitle={`Fresh on ${brand.companyName}`} products={latest}/></div>
       <ProductRail title="Top sellers" subtitle="Based on completed sales" products={topSelling}/>
@@ -530,22 +614,24 @@ export default function Storefront({ products, initialFeedProducts = products, b
         {filtered.length ? <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{filtered.map(p => <ProductCard key={p.id} product={p}/>)}</div> : <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center text-slate-500">{feedLoading ? 'Loading products…' : 'No products match your search. Try another keyword or category.'}</div>}
         {fairRpcReady && hasMore && <div className="mt-7 text-center"><button type="button" onClick={() => void loadMoreProducts()} disabled={feedLoading} className="rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-800 shadow-sm hover:border-violet-400 hover:text-violet-800 disabled:cursor-wait disabled:opacity-60">{feedLoading ? 'Loading products…' : 'Load more products'}</button></div>}
       </section>
-      <section className="mt-16 grid overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm md:grid-cols-[minmax(240px,.8fr)_1.2fr]">
-        <div className="min-h-64 bg-slate-100 md:min-h-80">
-          {ownerAbout.image
-            ? <img src={ownerAbout.image} alt={`${ownerAbout.name}, owner of ${brand.companyName}`} className="h-full min-h-64 w-full object-cover md:min-h-80" />
-            : <AboutPortraitPlaceholder className="h-full min-h-64 w-full md:min-h-80" />}
+      {banners.length > 0 && <section aria-label="Homepage banners" aria-roledescription={banners.length > 1 ? 'carousel' : undefined} className="relative mt-16 min-h-[300px] overflow-hidden rounded-[2rem] bg-slate-950 text-white shadow-xl sm:min-h-[360px]">
+        <img src={banners[activeBanner]?.image} alt="" className="absolute inset-0 h-full w-full object-cover" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/65 to-slate-950/20" />
+        <Link href={banners[activeBanner]?.button_url || '/#all-products'} aria-label={`${banners[activeBanner]?.title}: open banner`} className="absolute inset-0 z-0"/>
+        <div className="relative z-10 flex min-h-[300px] items-center px-6 py-12 sm:min-h-[360px] sm:px-12 sm:py-16">
+          <div className="max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-[.25em] text-amber-300">Featured on {brand.companyName}</p>
+            <h2 className="mt-4 text-4xl font-black leading-tight tracking-tight sm:text-6xl">{banners[activeBanner]?.title}</h2>
+            {banners[activeBanner]?.description && <p className="mt-4 max-w-lg text-sm leading-6 text-slate-200 sm:text-base">{banners[activeBanner].description}</p>}
+            {banners[activeBanner]?.button_label && <Link href={banners[activeBanner]?.button_url || '/#all-products'} className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-100">{banners[activeBanner].button_label} <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-700"/></Link>}
+          </div>
         </div>
-        <div className="flex flex-col items-start justify-center p-6 sm:p-9">
-          <p style={{ color: 'var(--store-accent)' }} className="text-xs font-bold uppercase tracking-[.2em]">Meet the owner</p>
-          <h2 className="mt-2 text-2xl font-black text-slate-950 sm:text-3xl">The person behind {brand.companyName}</h2>
-          {ownerAbout.isDemo && <span className="mt-3 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">Demo profile</span>}
-          <p className="mt-3 font-semibold text-slate-700">{ownerAbout.name}{ownerAbout.title ? ` · ${ownerAbout.title}` : ''}</p>
-          <p className="mt-3 line-clamp-4 whitespace-pre-line text-sm leading-7 text-slate-600">{ownerAbout.story}</p>
-          {!!ownerAbout.hobbies.length && <div className="mt-4 flex flex-wrap gap-2">{ownerAbout.hobbies.slice(0, 3).map(hobby => <span key={hobby} className="rounded-full bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-800">{hobby}</span>)}</div>}
-          <Link href="/about" style={{ backgroundColor: 'var(--store-primary)' }} className="mt-5 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white transition hover:brightness-110">Read the full story <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-100"/></Link>
-        </div>
-      </section>
+        {banners.length > 1 && <div className="absolute bottom-4 right-4 z-20 flex items-center gap-2 rounded-full bg-slate-950/50 p-1.5 backdrop-blur sm:bottom-5 sm:right-6">
+          <button type="button" onClick={() => setActiveBanner(current => (current - 1 + banners.length) % banners.length)} aria-label="Previous banner" className="grid h-9 w-9 place-items-center rounded-full border border-white/30 text-white hover:bg-white/10"><FaArrowLeft aria-hidden="true" className="h-3.5 w-3.5"/></button>
+          <span className="min-w-12 text-center text-xs font-semibold text-white">{activeBanner % banners.length + 1} / {banners.length}</span>
+          <button type="button" onClick={() => setActiveBanner(current => (current + 1) % banners.length)} aria-label="Next banner" className="grid h-9 w-9 place-items-center rounded-full border border-white/30 text-white hover:bg-white/10"><FaArrowRight aria-hidden="true" className="h-3.5 w-3.5"/></button>
+        </div>}
+      </section>}
       <section className="mt-16 rounded-3xl bg-violet-50 p-6 ring-1 ring-violet-100 sm:flex sm:items-center sm:justify-between sm:gap-6"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-violet-600">Sell on {brand.companyName}</p><h2 className="mt-1 text-2xl font-black text-slate-950">Have products customers will love?</h2><p className="mt-2 text-sm text-slate-600">Apply as a vendor and send your application directly to our admin on WhatsApp.</p></div><Link href="/vendor/register" className="mt-5 inline-flex shrink-0 items-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-violet-700 sm:mt-0">Become a seller <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-200"/></Link></section>
 
       <GiveawayPopup products={products} />

@@ -6,7 +6,7 @@ import { getSession, requireAdmin, requireSuperAdmin, requireVendor } from '../.
 import { nextId, readJson, updateJson, updateProductsAtomically, writeJson } from '../../../lib/json-store';
 import { Product, VendorAdminOverview, VendorProductAccess, VendorProductRequest, VendorProductRequestStatus } from '../../(public)/components/types/store';
 import { deleteMusicTrack, getMusicTracks, getMusicSettings, saveMusicTrack, setMusicEnabled } from '../../../lib/music';
-import { getBannerSettings, removeBanner, saveBanner, saveBannerInterval } from '../../../lib/banners';
+import { getBannerSettings, removeBanner, saveBanner, saveBannerInterval, saveFeaturedProductOrder } from '../../../lib/banners';
 import type { BannerIntervalUnit, BannerSettings } from '../../(public)/components/types/store';
 import { getBrandSettings, saveBrandSettings } from '../../../lib/branding';
 import { saveStorefrontTheme } from '../../../lib/storefront-theme';
@@ -1050,15 +1050,16 @@ export async function createVendorUpgradeRequestAction(typeInput: string, valueI
 
 export async function getVendorUpgradeRequestsAction() {
     const session = await requireUpgradeRequestVendor();
-    const [requests, settings] = await Promise.all([
+    const [requests, settings, sponsoredEvents] = await Promise.all([
         prisma.vendorUpgradeRequest.findMany({ where: { vendorId: session.vendorId }, orderBy: { createdAt: 'desc' } }),
         readJson<Record<string, unknown>>('site_settings.json', {}),
+        readJson<any[]>('analytics.json', []),
     ]);
     const billing = normalizeVendorOnboardingSettings(settings.vendor_application);
     const [vendor, policy, products, pricing] = await Promise.all([
-        prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionExpiresAt: true, subscriptionPlan: true } }),
+        prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionExpiresAt: true, subscriptionPlan: true } }),
         prisma.vendorProductPolicy.findUnique({ where: { vendorId: session.vendorId }, select: { mainCategory: true } }),
-        prisma.product.findMany({ where: { vendorId: session.vendorId }, select: { category: true, brand: true } }),
+        prisma.product.findMany({ where: { vendorId: session.vendorId }, select: { id: true, category: true, brand: true, title: true, isFeatured: true, featuredUntil: true } }),
         readVendorPricing(),
     ]);
     const reminders = vendor?.subscriptionExpiresAt ? await prisma.vendorSubscriptionReminder.findMany({
@@ -1067,14 +1068,66 @@ export async function getVendorUpgradeRequestsAction() {
     const fallbackCategories = [...new Set([...(policy ? [policy.mainCategory] : []), ...products.map(product => product.category)])];
     const fallbackBrands = [...new Set(products.map(product => product.brand || 'Unbranded'))];
     return {
-        requests: requests.map(request => ({ id: request.id, request_type: request.requestType, requested_value: request.requestedValue, amount_naira: request.amountNaira, reference_code: request.referenceCode, status: request.status, created_at: request.createdAt })),
+        requests: requests.map(request => {
+            let purchase: { value?: string; quantity?: number } = {};
+            try { purchase = JSON.parse(request.requestedValue); } catch { purchase = { value: request.requestedValue }; }
+            let activation: { active: boolean; message: string; impressions?: number; clicks?: number } | undefined;
+            if (request.status === 'approved') {
+                if (request.requestType === 'extra_slots') {
+                    activation = { active: true, message: `+${purchase.quantity || 5} product slots activated with no expiry. Your current limit is ${vendor?.maxProducts ?? 'unlimited'}. Unused slots stay available.` };
+                } else if (request.requestType === 'extra_image_views') {
+                    activation = { active: true, message: `+${purchase.quantity || 1} image per product activated with no expiry. Your current limit is ${vendor?.maxProductImages || 3} images per product.` };
+                } else if (request.requestType === 'extra_category') {
+                    let categories: string[] = [];
+                    try {
+                        const value = JSON.parse(purchase.value || '');
+                        categories = Array.isArray(value.categories) ? value.categories.map(String) : [];
+                    } catch { if (purchase.value) categories = [purchase.value]; }
+                    activation = { active: true, message: `Category access active: ${categories.join(', ') || purchase.value || 'approved category'}.` };
+                } else if (request.requestType === 'extra_brand') {
+                    try {
+                        const value = JSON.parse(purchase.value || '');
+                        activation = { active: true, message: `Brand access active: ${value.brand} in ${value.category}.` };
+                    } catch { activation = { active: true, message: 'Brand access is active.' }; }
+                } else if (request.requestType === 'featured_boost') {
+                    const product = products.find(item => item.id === purchase.value);
+                    const expiresAt = product?.featuredUntil || '';
+                    const active = Boolean(product?.isFeatured && Date.parse(expiresAt) > Date.now());
+                    const campaignStartedAt = request.reviewedAt || request.createdAt;
+                    const campaignEvents = sponsoredEvents.filter(event => event.product_id === product?.id && event.vendor_id === session.vendorId && Date.parse(String(event.timestamp || '')) >= Date.parse(campaignStartedAt));
+                    const impressions = campaignEvents.filter(event => event.type === 'sponsored_impression').length;
+                    const clicks = campaignEvents.filter(event => event.type === 'sponsored_click').length;
+                    activation = {
+                        active,
+                        impressions,
+                        clicks,
+                        message: active ? `Featured placement active for ${product?.title} until ${new Date(expiresAt).toLocaleDateString()}.` : 'Featured placement has ended.',
+                    };
+                } else if (request.requestType === 'monthly_renewal') {
+                    const expiresAt = vendor?.subscriptionExpiresAt || '';
+                    const active = Boolean(expiresAt && Date.parse(expiresAt) > Date.now());
+                    activation = { active, message: active ? `Subscription active until ${new Date(expiresAt).toLocaleDateString()}.` : 'Subscription access has ended.' };
+                }
+            }
+            return { id: request.id, request_type: request.requestType, requested_value: request.requestedValue, amount_naira: request.amountNaira, reference_code: request.referenceCode, status: request.status, created_at: request.createdAt, activation };
+        }),
         pricing: {
             plans: (Object.keys(pricing.plans) as VendorPlanKey[]).filter(key => pricing.plans[key].enabled && !pricing.vendor_overrides[session.vendorId]?.disabled?.includes(`plan_${key}`)).map(key => ({ key, ...pricing.plans[key], price: vendorPriceFor(pricing, session.vendorId, `plan_${key}`, pricing.plans[key].price) })),
             addons: (Object.keys(pricing.addons) as VendorAddonKey[]).filter(key => pricing.addons[key].enabled && !pricing.vendor_overrides[session.vendorId]?.disabled?.includes(key)).map(key => ({ key, ...pricing.addons[key], price: vendorPriceFor(pricing, session.vendorId, key, pricing.addons[key].price) })),
         },
         payment_instructions: billing.payment_instructions,
         reminders: reminders.map(reminder => ({ id: reminder.id, plan_key: reminder.planKey, days_before_expiry: reminder.daysBeforeExpiry, email_status: reminder.emailStatus, created_at: reminder.createdAt })),
-        entitlements: vendor ? { max_products: vendor.maxProducts, allowed_categories: vendor.maxProducts == null ? fallbackCategories : vendor.allowedCategories, allowed_brands: vendor.maxProducts == null ? fallbackBrands : vendor.allowedBrands, category_brands: vendor.maxProducts == null ? Object.fromEntries(fallbackCategories.map(category => [category, [...new Set(products.filter(product => product.category === category).map(product => product.brand || 'Unbranded'))].length ? [...new Set(products.filter(product => product.category === category).map(product => product.brand || 'Unbranded'))] : ['Unbranded']])) : vendor.categoryBrands as Record<string, string[]> | null, subscription_plan: vendor.subscriptionPlan, subscription_expires_at: vendor.subscriptionExpiresAt } : null,
+        entitlements: vendor ? {
+            max_products: vendor.maxProducts,
+            published_products: products.length,
+            remaining_product_slots: vendor.maxProducts == null ? null : Math.max(0, vendor.maxProducts - products.length),
+            max_product_images: vendor.maxProductImages,
+            allowed_categories: vendor.maxProducts == null ? fallbackCategories : vendor.allowedCategories,
+            allowed_brands: vendor.maxProducts == null ? fallbackBrands : vendor.allowedBrands,
+            category_brands: vendor.maxProducts == null ? Object.fromEntries(fallbackCategories.map(category => [category, [...new Set(products.filter(product => product.category === category).map(product => product.brand || 'Unbranded'))].length ? [...new Set(products.filter(product => product.category === category).map(product => product.brand || 'Unbranded'))] : ['Unbranded']])) : vendor.categoryBrands as Record<string, string[]> | null,
+            subscription_plan: vendor.subscriptionPlan,
+            subscription_expires_at: vendor.subscriptionExpiresAt,
+        } : null,
     };
 }
 
@@ -1125,7 +1178,29 @@ export async function reviewVendorUpgradeRequestAction(id: string, approve: bool
                     const duration = Number.isInteger(purchase.durationDays) ? purchase.durationDays! : 30;
                     base.setDate(base.getDate() + duration);
                     const publishedCount = await tx.product.count({ where: { vendorId: vendor.vendorId } });
-                    await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { subscriptionStatus: 'active', subscriptionPlan: purchase.planKey || 'monthly', subscriptionExpiresAt: base.toISOString(), status: 'approved', accessDays: duration, accessExpiresAt: base.toISOString(), maxProducts: Math.max(publishedCount, purchase.quantity || vendor.maxProducts || 5), maxProductImages: purchase.maxProductImages || vendor.maxProductImages || 3, updatedAt: now.toISOString() } });
+                    const approvedCapacityAddons = await tx.vendorUpgradeRequest.findMany({
+                        where: { vendorId: vendor.vendorId, status: 'approved', requestType: { in: ['extra_slots', 'extra_image_views'] } },
+                        select: { requestType: true, requestedValue: true },
+                    });
+                    const purchasedCapacity = approvedCapacityAddons.reduce((totals, addonRequest) => {
+                        try {
+                            const addonPurchase = JSON.parse(addonRequest.requestedValue) as { quantity?: number };
+                            const quantity = Number(addonPurchase.quantity);
+                            if (Number.isInteger(quantity) && quantity > 0) {
+                                if (addonRequest.requestType === 'extra_slots') totals.productSlots += quantity;
+                                if (addonRequest.requestType === 'extra_image_views') totals.imagesPerProduct += quantity;
+                            }
+                        } catch { /* Ignore older malformed request snapshots. */ }
+                        return totals;
+                    }, { productSlots: 0, imagesPerProduct: 0 });
+                    const renewedBaseSlots = purchase.quantity || 5;
+                    const renewedBaseImages = purchase.maxProductImages || 3;
+                    await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: {
+                        subscriptionStatus: 'active', subscriptionPlan: purchase.planKey || 'monthly', subscriptionExpiresAt: base.toISOString(), status: 'approved', accessDays: duration, accessExpiresAt: base.toISOString(),
+                        maxProducts: Math.max(publishedCount, renewedBaseSlots + purchasedCapacity.productSlots),
+                        maxProductImages: renewedBaseImages + purchasedCapacity.imagesPerProduct,
+                        updatedAt: now.toISOString(),
+                    } });
                 } else if (request.requestType === 'extra_slots') {
                     const planVendor = await ensurePlanEntitlements();
                     await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { maxProducts: (planVendor.maxProducts ?? 5) + (purchase.quantity || 5), updatedAt: now.toISOString() } });
@@ -2294,6 +2369,7 @@ export async function saveBannerAction(formData: FormData) {
             description: String(formData.get('description') || ''),
             button_label: String(formData.get('button_label') || ''),
             button_url: String(formData.get('button_url') || ''),
+            product_id: String(formData.get('product_id') || '').trim() || undefined,
             file: file instanceof File ? file : undefined,
         });
         revalidatePath('/');
@@ -2325,6 +2401,18 @@ export async function saveBannerIntervalAction(value: number, unit: BannerInterv
         return { success: true, settings };
     } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : 'Could not update the carousel interval.' };
+    }
+}
+
+export async function saveFeaturedProductOrderAction(productIds: string[]) {
+    await requireAdmin();
+    try {
+        const ids = await saveFeaturedProductOrder(productIds);
+        revalidatePath('/');
+        revalidatePath('/admin');
+        return { success: true, productIds: ids };
+    } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : 'Could not save featured product order.' };
     }
 }
 
@@ -2382,7 +2470,12 @@ export async function saveOwnerAboutAction(formData: FormData) {
 
 export async function getAdminCustomerContentAction() {
     await requireAdmin();
-    return getAdminCustomerContent();
+    try {
+        return { success: true as const, content: await getAdminCustomerContent() };
+    } catch (error) {
+        console.error('Could not load admin customer content:', error);
+        return { success: false as const, error: 'Could not load customer messages. Check the server logs for details.' };
+    }
 }
 
 export async function getAdminCustomerContentCountAction() {

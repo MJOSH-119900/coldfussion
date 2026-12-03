@@ -99,7 +99,10 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
 
   useEffect(() => {
     let active = true;
+    let checking = false;
     const refreshAccess = async () => {
+      if (!active || checking || document.visibilityState === 'hidden') return;
+      checking = true;
       try {
         const access = await getVendorProductAccessAction();
         if (active) {
@@ -108,12 +111,21 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
         }
       } catch (error) {
         console.error('Could not refresh vendor product permissions', error);
+      } finally {
+        checking = false;
       }
     };
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refreshAccess();
+    };
     const interval = window.setInterval(() => { void refreshAccess(); }, 30000);
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       active = false;
       window.clearInterval(interval);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, []);
 

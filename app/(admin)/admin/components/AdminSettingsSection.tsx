@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { BannerSettings, OwnerAbout, StorefrontTheme } from '../../../(public)/components/types/store';
+import type { BannerSettings, OwnerAbout, Product, StorefrontTheme } from '../../../(public)/components/types/store';
 import type { VendorOnboardingSettings } from '../../../../lib/vendor-onboarding';
 import { DEFAULT_VENDOR_ONBOARDING_SETTINGS } from '../../../../lib/vendor-onboarding';
 import { DEFAULT_VENDOR_PRICING, type VendorAddonKey, type VendorPlanKey, type VendorPricingSettings } from '../../../../lib/vendor-pricing';
 import { getAdminWhatsAppAction, saveAdminWhatsAppAction, getEmailNotificationsEnabledAction, saveEmailNotificationsEnabledAction, getVendorApplicationSettingsAction, saveVendorApplicationSettingsAction, getVendorPricingAdminAction, saveVendorPricingAction, saveVendorPriceOverrideAction, saveVendorFeatureAvailabilityAction, updateVendorEntitlementsAction, getSupportSettingsAdminAction, saveSupportSettingsAction, saveStorefrontThemeAction } from '../actions';
 import type { getMusicTracksAction } from '../actions';
 import BannerManager from './BannerManager';
+import FeaturedProductsManager from './FeaturedProductsManager';
 import BrandManager from './BrandManager';
 import AboutManager from './AboutManager';
 import MusicManager from './MusicManager';
@@ -19,13 +20,13 @@ import { useBranding } from '../../../(public)/components/BrandingProvider';
 import { optimizeImageInput } from '../../../../lib/image-optimizer';
 
 type SettingsData = Awaited<ReturnType<typeof getVendorPricingAdminAction>>;
-type Props = { brand: any; banners: BannerSettings; about?: OwnerAbout; music: Awaited<ReturnType<typeof getMusicTracksAction>>; productsLoading: boolean };
+type Props = { brand: any; banners: BannerSettings; about?: OwnerAbout; music: Awaited<ReturnType<typeof getMusicTracksAction>>; products: Product[]; productsLoading: boolean };
 const tabs = ['General', 'Payments', 'Subscriptions / Pricing', 'Vendors', 'Uploads', 'Email', 'Storefront', 'Support'] as const;
-const storefrontTabs = ['Brand & logo', 'Banners', 'About', 'Music', 'Promotions', 'Theme'] as const;
+const storefrontTabs = ['Brand & logo', 'Banners', 'Featured products', 'About', 'Music', 'Promotions', 'Theme'] as const;
 const DEFAULT_THEME: StorefrontTheme = { preset: 'default', primary: '#7c3aed', accent: '#db2777', decorationImage: '', mobileBackground: true };
 const CHRISTMAS_THEME: StorefrontTheme = { preset: 'christmas', primary: '#b91c1c', accent: '#15803d', decorationImage: '', mobileBackground: true };
 
-export default function AdminSettingsSection({ brand, banners, about, music, productsLoading }: Props) {
+export default function AdminSettingsSection({ brand, banners, about, music, products, productsLoading }: Props) {
     const { setBrand } = useBranding();
     const [tab, setTab] = useState<(typeof tabs)[number]>('General');
     const [storefrontTab, setStorefrontTab] = useState<(typeof storefrontTabs)[number]>('Brand & logo');
@@ -98,9 +99,10 @@ export default function AdminSettingsSection({ brand, banners, about, music, pro
       {tab === 'Storefront' && <div className="space-y-5">
         <div><h3 className="text-lg font-black">Storefront content</h3><p className="mt-1 text-sm text-slate-500">Manage the parts shoppers see, grouped by content type.</p></div>
         <div role="tablist" aria-label="Storefront settings" className="flex flex-wrap gap-2">{storefrontTabs.map(item => <button key={item} role="tab" aria-selected={storefrontTab === item} onClick={() => setStorefrontTab(item)} className={`rounded-xl px-4 py-2.5 text-sm font-bold ${storefrontTab === item ? 'bg-slate-950 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>{item}</button>)}</div>
-        {productsLoading && ['Brand & logo', 'Banners', 'About', 'Music'].includes(storefrontTab) ? <p className="rounded-xl border bg-white p-5 text-sm text-slate-500">Loading storefront settings…</p> : <>
+        {productsLoading && ['Brand & logo', 'Banners', 'Featured products', 'About', 'Music'].includes(storefrontTab) ? <p className="rounded-xl border bg-white p-5 text-sm text-slate-500">Loading storefront settings…</p> : <>
           {storefrontTab === 'Brand & logo' && <BrandManager initialBrand={brand} uploadLimits={uploadLimits}/>}
-          {storefrontTab === 'Banners' && <BannerManager initialSettings={banners} uploadLimits={uploadLimits}/>}
+          {storefrontTab === 'Banners' && <BannerManager initialSettings={banners} products={products} uploadLimits={uploadLimits}/>}
+          {storefrontTab === 'Featured products' && <FeaturedProductsManager products={products} initialOrder={banners.featuredProductIds}/>}
           {storefrontTab === 'About' && (about ? <AboutManager initialProfile={about} uploadLimits={uploadLimits}/> : <p className="rounded-xl border bg-white p-5 text-sm text-slate-500">About settings are unavailable.</p>)}
           {storefrontTab === 'Music' && <MusicManager initialTracks={music}/>}
           {storefrontTab === 'Promotions' && <UpgradeAnnouncementManager/>}

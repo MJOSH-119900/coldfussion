@@ -101,11 +101,13 @@ export interface BannerSlide {
     image: string;
     button_label: string;
     button_url: string;
+    product_id?: string;
 }
 export interface BannerSettings {
     slides: BannerSlide[];
     intervalValue: number;
     intervalUnit: BannerIntervalUnit;
+    featuredProductIds: string[];
 }
 export interface BrandSettings {
     companyName: string;

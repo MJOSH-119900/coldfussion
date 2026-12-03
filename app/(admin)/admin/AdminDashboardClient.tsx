@@ -80,7 +80,7 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
     const [latestCheckNow, setLatestCheckNow] = useState(() => Date.now());
     const [marketplace, setMarketplace] = useState<any>(null);
     const [musicTracks, setMusicTracks] = useState<Awaited<ReturnType<typeof getMusicTracksAction>>>([]);
-    const [bannerSettings, setBannerSettings] = useState<BannerSettings>({ slides: [], intervalValue: 5, intervalUnit: 'seconds' });
+    const [bannerSettings, setBannerSettings] = useState<BannerSettings>({ slides: [], intervalValue: 5, intervalUnit: 'seconds', featuredProductIds: [] });
     const [ownerAbout, setOwnerAbout] = useState<OwnerAbout>();
     const [inboxCount, setInboxCount] = useState(0);
     const [productsLoading, setProductsLoading] = useState(true);
@@ -335,7 +335,7 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
             {section === 'Overview' && (productsLoading ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Loading dashboard metrics…</p> : dashboardDataError ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">Dashboard metrics could not be loaded. Use Retry dashboard data above.</p> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Stat title="Products" value={filteredProducts.length}/><Stat title="Available units" value={totalAvailable}/><Stat title="Giveaways" value={giveawayCount}/><Stat title="Completed sales" value={marketplace?.completedSales || 0}/><Stat title="Revenue" value={marketplace?.revenue || 0}/></div>)}
 
             {section === 'Vendors' && <VendorSection />}
-            {section === 'Settings' && <AdminSettingsSection brand={brand} banners={bannerSettings} about={ownerAbout} music={musicTracks} productsLoading={productsLoading}/>}
+            {section === 'Settings' && <AdminSettingsSection brand={brand} banners={bannerSettings} about={ownerAbout} music={musicTracks} products={allProducts} productsLoading={productsLoading}/>}
             {section === 'Vendor Add-ons' && <VendorUpgradeRequestsManager />}
             {section === 'Vendor Product Requests' && <VendorProductRequestsManager />}
             {section === 'Orders' && <OrdersSection />}

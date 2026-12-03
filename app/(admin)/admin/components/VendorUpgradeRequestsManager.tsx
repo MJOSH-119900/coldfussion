@@ -5,7 +5,7 @@ import { getAdminVendorUpgradeRequestsAction, reviewVendorUpgradeRequestAction }
 import { useToast } from '../../../components/ToastProvider';
 
 type Request = Awaited<ReturnType<typeof getAdminVendorUpgradeRequestsAction>>[number];
-const labels: Record<string, string> = { monthly_renewal: 'Subscription renewal', extra_brand: 'Extra brand', extra_category: 'Extra category', extra_slots: 'Extra product slots', extra_image_views: 'Extra product image views', featured_boost: 'Featured product boost' };
+const labels: Record<string, string> = { monthly_renewal: 'Subscription renewal', extra_brand: 'Extra brand', extra_category: 'Extra category', extra_slots: 'Extra product slots', extra_image_views: 'Extra images per product', featured_boost: 'Featured product boost' };
 
 export default function VendorUpgradeRequestsManager() {
   const [requests, setRequests] = useState<Request[]>([]);

@@ -8,6 +8,14 @@ import { deleteProductFeedbackAction, getAdminCustomerContentAction, markCustome
 import { FaArrowUpRightFromSquare, FaStar } from 'react-icons/fa6';
 
 type CustomerContent = { inquiries: CustomerInquiry[]; feedback: ProductFeedback[] };
+type CustomerContentResult = { success: true; content: CustomerContent } | { success: false; error: string };
+
+function applyCustomerContentResult(result: CustomerContentResult, onInboxCountChange: (count: number) => void) {
+    if (!result.success)
+        throw new Error(result.error);
+    onInboxCountChange(result.content.inquiries.filter(item => item.status === 'new').length + result.content.feedback.filter(item => item.status === 'pending').length);
+    return result.content;
+}
 
 export default function CustomerInboxManager({ onInboxCountChange }: { onInboxCountChange: (count: number) => void }) {
     const [content, setContent] = useState<CustomerContent>({ inquiries: [], feedback: [] });
@@ -22,9 +30,8 @@ export default function CustomerInboxManager({ onInboxCountChange }: { onInboxCo
     const reload = useCallback(async () => {
         setLoadError('');
         try {
-            const result = await getAdminCustomerContentAction();
+            const result = applyCustomerContentResult(await getAdminCustomerContentAction(), onInboxCountChange);
             setContent(result);
-            onInboxCountChange(result.inquiries.filter(item => item.status === 'new').length + result.feedback.filter(item => item.status === 'pending').length);
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Could not load the customer inbox.';
             setLoadError(message);
@@ -36,11 +43,10 @@ export default function CustomerInboxManager({ onInboxCountChange }: { onInboxCo
 
     useEffect(() => {
         let active = true;
-        getAdminCustomerContentAction().then(result => {
+        getAdminCustomerContentAction().then(response => {
             if (!active)
                 return;
-            setContent(result);
-            onInboxCountChange(result.inquiries.filter(item => item.status === 'new').length + result.feedback.filter(item => item.status === 'pending').length);
+            setContent(applyCustomerContentResult(response, onInboxCountChange));
         }).catch(error => {
             if (active) {
                 const message = error instanceof Error ? error.message : 'Could not load the customer inbox.';
