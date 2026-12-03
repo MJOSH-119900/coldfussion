@@ -37,7 +37,7 @@ function ProductRail({ title, subtitle, products }: {
         const rail = railRef.current;
         if (rail) rail.scrollBy({ left: direction * Math.max(rail.clientWidth * 0.8, 224), behavior: 'smooth' });
     };
-    return (<section className="mt-14">
+    return (<section className="mt-14 min-w-0 max-w-full overflow-hidden">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div><p style={{ color: 'var(--store-accent)' }} className="text-xs font-bold uppercase tracking-[.2em]">{subtitle} <span className="tracking-normal text-slate-400">· {balanced.length} {balanced.length === 1 ? 'product' : 'products'}</span></p><h2 className="mt-1 text-2xl font-black tracking-tight text-slate-950">{title}</h2></div>
         <div className="flex items-center gap-2">
@@ -48,7 +48,7 @@ function ProductRail({ title, subtitle, products }: {
           </>}
         </div>
       </div>
-      <div ref={railRef} role="region" aria-label={`${title} products`} tabIndex={0} className="flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-4 scroll-smooth">
+      <div ref={railRef} role="region" aria-label={`${title} products`} tabIndex={0} className="flex min-w-0 max-w-full snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-4 scroll-smooth">
         {balanced.map(p => <div key={p.id} className="shrink-0 snap-start"><ProductCard product={p} compact/></div>)}
       </div>
     </section>);
@@ -115,6 +115,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
     const requestSequence = useRef(0);
     const initializedRpc = useRef(false);
     const spotlightRef = useRef<HTMLElement | null>(null);
+    const spotlightTouchStartX = useRef<number | null>(null);
     const trackedSponsoredEvents = useRef(new Set<string>());
     const banners = bannerSettings.slides;
     const allSponsoredFeaturedProducts = useMemo(
@@ -525,7 +526,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
                 })}
               </div>
             </div>}
-            <div ref={categoryMeasureRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 -z-10 flex w-max items-center gap-2 whitespace-nowrap opacity-0 sm:gap-3">
+            <div ref={categoryMeasureRef} aria-hidden="true" className="pointer-events-none absolute -left-[10000px] top-0 -z-10 flex w-max items-center gap-2 whitespace-nowrap opacity-0 sm:gap-3">
               {categoryOptions.map(value => {
                   const count = value === 'All' ? products.length : categoryCounts.get(value) || 0;
                   return <span key={value} data-category-measure className="inline-flex h-9 max-w-[12rem] shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/90 px-2.5 text-[11px] font-bold sm:h-10 sm:gap-2 sm:px-3 sm:text-xs">
@@ -574,7 +575,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
           </div>
         </section>}
 
-      {spotlightProduct && <section ref={spotlightRef} aria-label="Sponsored featured products" aria-roledescription={sponsoredFeaturedProducts.length > 1 ? 'carousel' : undefined} className="relative mt-8 grid overflow-hidden rounded-[2rem] bg-slate-950 text-white shadow-xl md:min-h-[340px] md:grid-cols-[1fr_1.1fr]">
+      {spotlightProduct && <section ref={spotlightRef} aria-label="Sponsored featured products" aria-roledescription={sponsoredFeaturedProducts.length > 1 ? 'carousel' : undefined} onTouchStart={event => { spotlightTouchStartX.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={event => { const start = spotlightTouchStartX.current; const end = event.changedTouches[0]?.clientX; spotlightTouchStartX.current = null; if (start === null || end === undefined || sponsoredFeaturedProducts.length < 2) return; const distance = end - start; if (Math.abs(distance) < 48) return; setActiveFeatured(current => (current + (distance < 0 ? 1 : -1) + sponsoredFeaturedProducts.length) % sponsoredFeaturedProducts.length); }} onTouchCancel={() => { spotlightTouchStartX.current = null; }} className="relative mt-8 grid overflow-hidden rounded-[2rem] bg-slate-950 text-white shadow-xl md:min-h-[340px] md:grid-cols-[1fr_1.1fr]">
         <div className="relative min-h-56 bg-slate-900 md:min-h-[340px]">
           {spotlightProduct.images?.[0] ? <img src={spotlightProduct.images[0]} alt={spotlightProduct.title} className="absolute inset-0 h-full w-full object-cover"/> : <div className="absolute inset-0 bg-gradient-to-br from-violet-900 to-slate-950"/>}
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 to-transparent md:bg-gradient-to-r md:from-transparent md:to-slate-950/20"/>
@@ -587,15 +588,15 @@ export default function Storefront({ products, initialFeedProducts = products, b
           <div className="mt-6 flex w-full flex-wrap items-center justify-between gap-3">
             <p className="text-xl font-black">₦{spotlightProduct.price.toLocaleString()}</p>
             <div className="flex items-center gap-2">
-              {sponsoredFeaturedProducts.length > 1 && <>
-                <button type="button" onClick={() => setActiveFeatured(current => (current - 1 + sponsoredFeaturedProducts.length) % sponsoredFeaturedProducts.length)} aria-label="Previous featured product" className="grid h-10 w-10 place-items-center rounded-full border border-white/30 text-white hover:bg-white/10"><FaArrowLeft aria-hidden="true" className="h-3.5 w-3.5"/></button>
-                <span className="text-xs font-semibold text-slate-300">{activeFeatured % sponsoredFeaturedProducts.length + 1} / {sponsoredFeaturedProducts.length}</span>
-                <button type="button" onClick={() => setActiveFeatured(current => (current + 1) % sponsoredFeaturedProducts.length)} aria-label="Next featured product" className="grid h-10 w-10 place-items-center rounded-full border border-white/30 text-white hover:bg-white/10"><FaArrowRight aria-hidden="true" className="h-3.5 w-3.5"/></button>
-              </>}
               <Link href={`/product/${spotlightProduct.id}`} onClick={() => recordSponsoredEvent('sponsored_click', spotlightProduct)} className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 hover:bg-violet-100">View product <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-700"/></Link>
             </div>
           </div>
         </div>
+        {sponsoredFeaturedProducts.length > 1 && <>
+          <button type="button" onClick={() => setActiveFeatured(current => (current - 1 + sponsoredFeaturedProducts.length) % sponsoredFeaturedProducts.length)} aria-label="Previous featured product" className="absolute left-3 top-28 z-20 grid h-11 w-11 place-items-center rounded-full border border-white/50 bg-slate-950/60 text-white shadow-lg backdrop-blur transition hover:bg-slate-950/90 md:left-4 md:top-1/2 md:-translate-y-1/2"><FaArrowLeft aria-hidden="true" className="h-4 w-4"/></button>
+          <button type="button" onClick={() => setActiveFeatured(current => (current + 1) % sponsoredFeaturedProducts.length)} aria-label="Next featured product" className="absolute right-3 top-28 z-20 grid h-11 w-11 place-items-center rounded-full border border-white/50 bg-slate-950/60 text-white shadow-lg backdrop-blur transition hover:bg-slate-950/90 md:right-4 md:top-1/2 md:-translate-y-1/2"><FaArrowRight aria-hidden="true" className="h-4 w-4"/></button>
+          <span aria-live="polite" className="absolute left-1/2 top-[11.5rem] z-10 -translate-x-1/2 rounded-full border border-white/25 bg-slate-950/65 px-3 py-1.5 text-[11px] font-semibold text-white shadow-md backdrop-blur md:bottom-4 md:left-4 md:top-auto md:translate-x-0">Swipe to explore · {activeFeatured % sponsoredFeaturedProducts.length + 1} / {sponsoredFeaturedProducts.length}</span>
+        </>}
       </section>}
 
       <div id="latest"><ProductRail title="Latest drops" subtitle={`Fresh on ${brand.companyName}`} products={latest}/></div>

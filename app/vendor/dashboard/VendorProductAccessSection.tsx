@@ -49,7 +49,7 @@ export default function VendorProductAccessSection({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-xl font-black">Product upload access</h2>
-            <p className="mt-1 text-sm text-slate-500">{access.plan_enabled ? 'Your base plan includes five product slots within the unlocked categories and brands.' : 'Each permission covers one listing only. Another product needs its own admin approval.'}</p>
+            <p className="mt-1 text-sm text-slate-500">{access.plan_enabled ? 'Your plan includes product slots within the unlocked categories. You can enter any brand, or leave it blank for unbranded products.' : 'Each permission covers one listing only. Another product needs its own admin approval.'}</p>
             <p className="mt-3 text-sm font-semibold text-slate-800">Approved first-product category and subcategory: {access.main_category} / {access.subcategory}</p>
           </div>
           <div className="grid min-w-[13rem] grid-cols-2 gap-2 text-center">
@@ -58,7 +58,7 @@ export default function VendorProductAccessSection({
           </div>
         </div>
         {access.plan_enabled
-          ? <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">Allowed categories: {access.allowed_categories?.join(', ')} · Allowed brands: {access.allowed_brands?.join(', ')}.</p>
+          ? <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">Allowed categories: {access.allowed_categories?.join(', ')}. Brand names are entered on each product and are not restricted by the plan.</p>
           : access.initial_permission_available
           ? <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">Your first product permission is ready. Publish it in the approved category before requesting another product.</p>
           : <p role="status" className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">Your first product permission has been used. Request approval for each additional product.</p>}

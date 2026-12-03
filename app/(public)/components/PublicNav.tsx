@@ -17,7 +17,7 @@ export default function PublicNav() {
     return (
     <nav className="sticky top-0 z-30 border-b  border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:px-6">
       <div className="mx-auto flex max-w-7xl items-center lg:px-6 gap-2 sm:gap-3">
-        <Link href="/" aria-label={`${brand.companyName} home`} className="mr-auto flex min-w-0 flex-1 items-center gap-2 text-lg font-black tracking-tight text-slate-950 sm:flex-initial sm:text-2xl">{brand.logo && <img src={brand.logo} alt="" className="h-9 max-w-16 shrink-0 object-contain sm:max-w-28"/>}<span className="truncate">{brand.companyName}<span style={{ color: 'var(--store-accent)' }}>.</span></span></Link>
+        <Link href="/" aria-label={`${brand.companyName} home`} className="mr-auto flex min-w-0 flex-1 items-center gap-2.5 font-black tracking-tight text-slate-950 sm:flex-initial sm:gap-3">{brand.logo && <img src={brand.logo} alt="" className="h-9 w-auto max-w-16 shrink-0 object-contain sm:h-10 sm:max-w-28"/>}<span className="min-w-0 truncate text-lg leading-tight sm:text-xl">{brand.companyName}<span style={{ color: 'var(--store-accent)' }}>.</span></span></Link>
         <Link href="/#all-products" aria-current={isProductsPage ? 'page' : undefined} style={linkStyle(isProductsPage)} className={`hidden ${linkClass(isProductsPage)} sm:block`}>Products</Link>
         <Link href="/about" aria-current={pathname === '/about' ? 'page' : undefined} style={linkStyle(pathname === '/about')} className={`hidden ${linkClass(pathname === '/about')} md:block`}>About</Link>
         <Link href="/faq" aria-current={pathname === '/faq' ? 'page' : undefined} style={linkStyle(pathname === '/faq')} className={`hidden ${linkClass(pathname === '/faq')} lg:block`}>Help &amp; safety</Link>

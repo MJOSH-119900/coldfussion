@@ -489,7 +489,7 @@ function VendorSection() {
         setApprovalMainCategory(String(request.product_main_category || 'Other Categories'));
         setApprovalSubcategory(custom ? 'Other' : requestedSubcategory);
         setApprovalCustomSubcategory(custom);
-        setApprovalBrand(request.requested_brand || 'Unbranded');
+        setApprovalBrand(request.requested_brand && request.requested_brand !== 'Unbranded' ? request.requested_brand : '');
         setApprovalAccessDays(String(onboardingSettings.default_access_days || ''));
         setPaymentAuthorized(request.payment_status === 'not_required');
         setMessage('');
@@ -647,7 +647,7 @@ function VendorSection() {
             <input required type="number" min="1" max="3650" step="1" value={approvalAccessDays} onChange={event => setApprovalAccessDays(event.target.value)} placeholder="Enter number of days" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3"/>
           </label>
           <label className="text-sm font-bold text-slate-800">Base plan brand
-            <input required maxLength={80} value={approvalBrand} onChange={event => setApprovalBrand(event.target.value)} placeholder="Brand name or Unbranded" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3"/>
+            <input maxLength={80} value={approvalBrand} onChange={event => setApprovalBrand(event.target.value)} placeholder="Brand name or Unbranded" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3"/>
           </label>
           {selectedApplication?.payment_required && <label className="flex items-center gap-3 self-end rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-950">
             <input type="checkbox" checked={paymentAuthorized} onChange={event => setPaymentAuthorized(event.target.checked)}/>

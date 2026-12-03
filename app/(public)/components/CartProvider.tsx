@@ -1,5 +1,5 @@
 'use client';
-import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CartItem, Product } from './types/store';
 const CART_KEY = 'fussion_cart';
@@ -18,6 +18,7 @@ type CartContextValue = {
     removeFromCart: (id: string) => void;
     clearCart: () => void;
     toggleWishlist: (id: string) => void;
+    reconcileWishlist: (availableProductIds: string[]) => void;
     isWishlisted: (id: string) => boolean;
     buyNow: (product: Product, quantity?: number, selectedSize?: string) => void;
 };
@@ -125,6 +126,10 @@ export function CartProvider({ children }: {
     const toggleWishlist = (id: string) => {
         setWishlist(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
     };
+    const reconcileWishlist = useCallback((availableProductIds: string[]) => {
+        const available = new Set(availableProductIds);
+        setWishlist(current => current.filter(id => available.has(id)));
+    }, []);
     const isWishlisted = (id: string) => wishlist.includes(id);
     const buyNow = (product: Product, quantity = 1, selectedSize?: string) => {
         if ((product.available_quantity ?? 0) <= 0) return;
@@ -144,6 +149,7 @@ export function CartProvider({ children }: {
         removeFromCart,
         clearCart,
         toggleWishlist,
+        reconcileWishlist,
         isWishlisted,
         buyNow,
     }), [cart, wishlist, hydrated]);

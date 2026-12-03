@@ -29,6 +29,7 @@ export interface Product {
     featured_until?: string;
     related_products_mode?: 'category' | 'random' | 'manual';
     related_product_ids?: string[];
+    vendor_max_product_images?: number | null;
 }
 export type VendorProductRequestStatus = 'pending' | 'approved' | 'rejected' | 'revoked';
 export interface VendorProductRequest {
@@ -71,6 +72,8 @@ export interface VendorProductAccess {
     subscription_expires_at?: string | null;
     subscription_plan?: string | null;
     max_product_images?: number | null;
+    category_product_limits?: Record<string, number>;
+    category_product_usage?: Record<string, number>;
 }
 export interface VendorAdminProductAudit {
     id: string;

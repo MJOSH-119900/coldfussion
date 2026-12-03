@@ -20,6 +20,7 @@ import { prisma } from '../../../server/db';
 import { isValidProductCategoryPair, normalizeSelectedProductSubcategory, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
 import { isValidProductImage, productImageContentType } from '../../../lib/product-image-validation';
 import { authorizeVendorProductSubmission, matchesApprovedProductRequest } from '../../../lib/vendor-product-permissions';
+import { categorySlotLimitsFromRequests, productSlotCapacityError } from '../../../lib/vendor-product-capacity';
 import { DEFAULT_VENDOR_ONBOARDING_SETTINGS, isVendorAccessActive, normalizeVendorOnboardingSettings, type VendorOnboardingSettings } from '../../../lib/vendor-onboarding';
 import { validateVendorDocumentFile } from '../../../lib/vendor-document-validation';
 import { checkPasswordAgainstBreaches } from '../../../lib/password-security';
@@ -79,7 +80,7 @@ export async function saveVendorPricingAction(input: unknown) {
 
 export async function saveVendorFeatureAvailabilityAction(vendorId: string, itemKey: string, enabled: boolean) {
     await requireAdmin();
-    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_brand', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(itemKey);
+    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(itemKey);
     if (!keyAllowed || !await prisma.vendor.findUnique({ where: { vendorId }, select: { vendorId: true } })) return { success: false as const, error: 'Choose a valid vendor and pricing item.' };
     await updateJson<Record<string, unknown>>('site_settings.json', current => {
         const pricing = normalizeVendorPricing(current.vendor_pricing);
@@ -95,7 +96,7 @@ export async function saveVendorFeatureAvailabilityAction(vendorId: string, item
 
 export async function saveVendorPriceOverrideAction(vendorId: string, priceKey: string, priceInput: number | null) {
     await requireAdmin();
-    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_brand', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(priceKey);
+    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(priceKey);
     const price = priceInput == null ? null : Number(priceInput);
     if (!vendorId.trim() || !keyAllowed || (price !== null && (!Number.isInteger(price) || price < 0 || price > 100000000)))
         return { success: false as const, error: 'Enter a valid vendor price override.' };
@@ -351,7 +352,15 @@ export async function deleteUpgradeAnnouncementAction() {
         return { success: false, error: error instanceof Error ? error.message : 'Could not delete the announcement.' };
     }
 }
-export async function getProductsAction() { await requireAdmin(); return readJson<Product[]>('products.json', []); }
+export async function getProductsAction() {
+    await requireAdmin();
+    const products = await readJson<Product[]>('products.json', []);
+    const vendorIds = [...new Set(products.filter(product => product.vendor_id && product.vendor_id !== 'admin').map(product => product.vendor_id))];
+    if (!vendorIds.length) return products;
+    const vendors = await prisma.vendor.findMany({ where: { vendorId: { in: vendorIds } }, select: { vendorId: true, maxProductImages: true } });
+    const imageLimits = new Map(vendors.map(vendor => [vendor.vendorId, vendor.maxProductImages]));
+    return products.map(product => ({ ...product, vendor_max_product_images: imageLimits.get(product.vendor_id) }));
+}
 export async function getProductVendorContextAction(productId: string) {
     await requireAdmin();
     const [products, vendors] = await Promise.all([
@@ -396,7 +405,7 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
     const title = String(formData.get('title') || '').trim();
     const description = String(formData.get('description') || '').trim();
     const category = String(formData.get('category') || '').trim();
-    const brand = String(formData.get('brand') || 'Unbranded').trim().replace(/\s+/g, ' ');
+    const brand = String(formData.get('brand') || '').trim().replace(/\s+/g, ' ') || 'Unbranded';
     const selectedSubcategory = String(formData.get('subcategory') || '').trim();
     const customSubcategory = String(formData.get('subcategory_custom') || '');
     const subcategory = normalizeSelectedProductSubcategory(
@@ -414,7 +423,7 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
     }
 
     let preflightPermission: ReturnType<typeof authorizeVendorProductSubmission> | undefined;
-    const vendorEntitlements = session.role === 'vendor' ? await prisma.vendor.findUnique({
+    const vendorEntitlements = owner !== 'admin' ? await prisma.vendor.findUnique({
         where: { vendorId: owner },
         select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStatus: true, subscriptionExpiresAt: true },
     }) : null;
@@ -425,13 +434,16 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
             return { success: false, error: 'Your subscription has expired. Request renewal from the vendor dashboard.' };
         if (vendorEntitlements?.maxProducts != null && !vendorEntitlements.allowedCategories.includes(category))
             return { success: false, error: 'This product category is not unlocked for your vendor account.' };
-        if (vendorEntitlements?.maxProducts != null && !vendorEntitlements.allowedBrands.includes(brand))
-            return { success: false, error: 'This product brand is not unlocked for your vendor account.' };
-        if (vendorEntitlements?.categoryBrands && typeof vendorEntitlements.categoryBrands === 'object') {
-            const categoryBrands = vendorEntitlements.categoryBrands as Record<string, unknown>;
-            const brandsForCategory = categoryBrands[category];
-            if (Array.isArray(brandsForCategory) && !brandsForCategory.includes(brand))
-                return { success: false, error: 'This brand is not unlocked within the selected category.' };
+        if (!existing && vendorEntitlements?.maxProducts != null) {
+            const categoryCapacityRequests = await prisma.vendorUpgradeRequest.findMany({
+                where: { vendorId: owner, status: 'approved', requestType: { in: ['extra_category', 'extra_slots'] } },
+                select: { requestType: true, requestedValue: true },
+            });
+            const vendorProducts = products.filter(item => item.vendor_id === owner);
+            const counts = vendorProducts.reduce((result, item) => { result[item.category] = (result[item.category] || 0) + 1; return result; }, {} as Record<string, number>);
+            const capacityError = productSlotCapacityError({ requests: categoryCapacityRequests, categoryCounts: counts, currentProductCount: vendorProducts.length, category, maxProducts: vendorEntitlements.maxProducts });
+            if (capacityError === 'category_full') return { success: false, error: `You have used all approved product slots for ${category}. Request more slots for this category.` };
+            if (capacityError === 'shared_slots_full') return { success: false, error: 'The remaining shared product slots are already in use. Request more slots for this category.' };
         }
         if (!existing && vendorEntitlements?.maxProducts !== null && vendorEntitlements?.maxProducts !== undefined && products.filter(item => item.vendor_id === owner).length >= vendorEntitlements.maxProducts)
             return { success: false, error: 'You have used all product slots. Request an extra slot pack to add five more.' };
@@ -476,7 +488,7 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
 
     const uploadedFiles = formData.getAll('image_files').filter((v): v is File => v instanceof File && v.size > 0);
     if (uploadedFiles.length > 20) return { success: false, error: 'Upload a maximum of 20 product photos at a time.' };
-    const imageLimit = session.role === 'vendor' ? Math.max(1, vendorEntitlements?.maxProductImages ?? 3) : 3;
+    const imageLimit = Math.max(1, vendorEntitlements?.maxProductImages ?? 3);
     if (uploadedFiles.length > imageLimit) return { success: false, error: `Your plan allows ${imageLimit} product image(s). Request extra image views to add more.` };
     const uploadedImages: string[] = [];
     const productImageBytes: Buffer[] = [];
@@ -578,21 +590,15 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
         const savedProduct = await updateProductsAtomically<Product, Product>(async (current, tx) => {
             const currentExisting = productId ? current.find(item => item.id === productId) : undefined;
             if (productId && !currentExisting) throw new ProductActionError('Product not found.');
-            const transactionEntitlements = session.role === 'vendor' ? await tx.vendor.findUnique({
+            const transactionEntitlements = owner !== 'admin' ? await tx.vendor.findUnique({
                 where: { vendorId: owner },
                 select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStatus: true, subscriptionExpiresAt: true },
             }) : null;
+            if (uploadedImages.length > (transactionEntitlements?.maxProductImages ?? 3)) throw new ProductActionError('This vendor plan allows fewer photos than selected. Refresh and try again.');
             if (session.role === 'vendor' && transactionEntitlements?.maxProducts != null) {
-                if (uploadedImages.length > (transactionEntitlements.maxProductImages ?? 3)) throw new ProductActionError('Your plan allows fewer images than selected. Refresh and try again.');
                 if (transactionEntitlements.subscriptionStatus && transactionEntitlements.subscriptionStatus !== 'active') throw new ProductActionError('Your subscription is not active. Request renewal from the vendor dashboard.');
                 if (transactionEntitlements.subscriptionExpiresAt && Date.parse(transactionEntitlements.subscriptionExpiresAt) <= Date.now()) throw new ProductActionError('Your subscription has expired. Request renewal from the vendor dashboard.');
                 if (!transactionEntitlements.allowedCategories.includes(category)) throw new ProductActionError('This product category is not unlocked for your vendor account.');
-                if (!transactionEntitlements.allowedBrands.includes(brand)) throw new ProductActionError('This product brand is not unlocked for your vendor account.');
-                if (transactionEntitlements.categoryBrands && typeof transactionEntitlements.categoryBrands === 'object') {
-                    const categoryBrands = transactionEntitlements.categoryBrands as Record<string, unknown>;
-                    const brandsForCategory = categoryBrands[category];
-                    if (Array.isArray(brandsForCategory) && !brandsForCategory.includes(brand)) throw new ProductActionError('This brand is not unlocked within the selected category.');
-                }
             }
             let approvedRequestImage: string | undefined;
             if (session.role === 'vendor') {
@@ -616,6 +622,15 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
                     if (current.filter(item => item.vendor_id === owner).length >= transactionEntitlements.maxProducts) {
                         throw new ProductActionError('You have used all product slots. Request an extra slot pack to add five more.');
                     }
+                    const categoryCapacityRequests = await tx.vendorUpgradeRequest.findMany({
+                        where: { vendorId: owner, status: 'approved', requestType: { in: ['extra_category', 'extra_slots'] } },
+                        select: { requestType: true, requestedValue: true },
+                    });
+                    const vendorProducts = current.filter(item => item.vendor_id === owner);
+                    const counts = vendorProducts.reduce((result, item) => { result[item.category] = (result[item.category] || 0) + 1; return result; }, {} as Record<string, number>);
+                    const capacityError = productSlotCapacityError({ requests: categoryCapacityRequests, categoryCounts: counts, currentProductCount: vendorProducts.length, category, maxProducts: transactionEntitlements.maxProducts });
+                    if (capacityError === 'category_full') throw new ProductActionError(`You have used all approved product slots for ${category}. Request more slots for this category.`);
+                    if (capacityError === 'shared_slots_full') throw new ProductActionError('The remaining shared product slots are already in use. Request more slots for this category.');
                     const currentPolicy = await tx.vendorProductPolicy.findUnique({ where: { vendorId: owner } });
                     if (currentPolicy?.initialProductPublishedAt === null) {
                         await tx.vendorProductPolicy.updateMany({
@@ -883,7 +898,7 @@ function toVendorProductRequest(row: {
 
 export async function getVendorProductAccessAction(): Promise<VendorProductAccess | null> {
     const session = await requireVendor();
-    const [policy, publishedProducts, requests, approvedRequests, entitlements] = await Promise.all([
+    const [policy, publishedProducts, requests, approvedRequests, entitlements, categoryProducts, categoryCapacityRequests] = await Promise.all([
         prisma.vendorProductPolicy.findUnique({ where: { vendorId: session.vendorId } }),
         prisma.product.count({ where: { vendorId: session.vendorId } }),
         prisma.vendorProductRequest.findMany({
@@ -900,6 +915,8 @@ export async function getVendorProductAccessAction(): Promise<VendorProductAcces
             orderBy: { createdAt: 'asc' },
         }),
         prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionExpiresAt: true } }),
+        prisma.product.findMany({ where: { vendorId: session.vendorId }, select: { category: true } }),
+        prisma.vendorUpgradeRequest.findMany({ where: { vendorId: session.vendorId, status: 'approved', requestType: { in: ['extra_category', 'extra_slots'] } }, select: { requestedValue: true } }),
     ]);
     if (!policy) return null;
     const initialPermissionAvailable = policy.initialProductPublishedAt === null && publishedProducts === 0;
@@ -919,6 +936,8 @@ export async function getVendorProductAccessAction(): Promise<VendorProductAcces
         allowed_categories: entitlements?.allowedCategories,
         allowed_brands: entitlements?.allowedBrands,
         category_brands: entitlements?.categoryBrands as Record<string, string[]> | null | undefined,
+        category_product_limits: categorySlotLimitsFromRequests(categoryCapacityRequests),
+        category_product_usage: categoryProducts.reduce((counts, product) => { counts[product.category] = (counts[product.category] || 0) + 1; return counts; }, {} as Record<string, number>),
         subscription_expires_at: entitlements?.subscriptionExpiresAt,
     };
 }
@@ -933,7 +952,7 @@ async function requireUpgradeRequestVendor() {
 
 export async function createVendorUpgradeRequestAction(typeInput: string, valueInput = '') {
     const session = await requireUpgradeRequestVendor();
-    if (!['monthly_renewal', 'extra_brand', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(typeInput)) return { success: false, error: 'Choose a valid upgrade.' };
+    if (!['monthly_renewal', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(typeInput)) return { success: false, error: 'Choose a valid upgrade.' };
     const type = typeInput as VendorUpgradeType;
     if (session.renewalOnly && type !== 'monthly_renewal') return { success: false, error: 'Your access expired. Request a monthly renewal to restore the vendor workspace.' };
     const pricing = await readVendorPricing();
@@ -955,18 +974,12 @@ export async function createVendorUpgradeRequestAction(typeInput: string, valueI
         amountNaira = vendorPriceFor(pricing, session.vendorId, type, addon.price);
         durationDays = addon.duration_days;
     }
-    if (value.length > (type === 'extra_category' ? 3000 : type === 'extra_brand' ? 400 : 180)) return { success: false, error: 'The requested value is too long.' };
-    if ((type === 'extra_brand' || type === 'extra_category' || type === 'featured_boost') && !value)
-        return { success: false, error: 'Choose the category, brand, or product for this request.' };
+    if (value.length > (type === 'extra_category' ? 3000 : 180)) return { success: false, error: 'The requested value is too long.' };
+    if ((type === 'extra_category' || type === 'extra_slots' || type === 'featured_boost') && !value)
+        return { success: false, error: 'Choose the category or product for this request.' };
     if (type === 'featured_boost') {
         const product = await prisma.product.findFirst({ where: { id: value, vendorId: session.vendorId }, select: { id: true } });
         if (!product) return { success: false, error: 'Select one of your own products to feature.' };
-    }
-    if (type === 'extra_brand') {
-        let parsed: { category?: string; subcategory?: string | null; brand?: string };
-        try { parsed = JSON.parse(value); } catch { return { success: false, error: 'Choose a category and brand.' }; }
-        if (!parsed.category?.trim() || !parsed.subcategory || !parsed.brand?.trim() || parsed.brand.length > 80) return { success: false, error: 'Choose a category, subcategory, and brand name.' };
-        if (!(PRODUCT_MAIN_CATEGORIES as readonly string[]).includes(parsed.category) || !isValidProductCategoryPair(parsed.category, parsed.subcategory)) return { success: false, error: 'Choose a valid category and subcategory.' };
     }
     const [vendorAccess, legacyPolicy, legacyProducts] = await Promise.all([
         prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, allowedCategories: true, allowedBrands: true, categoryBrands: true } }),
@@ -976,13 +989,6 @@ export async function createVendorUpgradeRequestAction(typeInput: string, valueI
     const unlockedCategories = vendorAccess?.maxProducts != null
         ? vendorAccess.allowedCategories
         : [...new Set([...(legacyPolicy ? [legacyPolicy.mainCategory] : []), ...legacyProducts.map(product => product.category)])];
-    const brandsByCategory = (vendorAccess?.categoryBrands || {}) as Record<string, unknown>;
-    if (vendorAccess?.maxProducts == null) {
-        for (const currentCategory of unlockedCategories) {
-            brandsByCategory[currentCategory] = [...new Set(legacyProducts.filter(product => product.category === currentCategory).map(product => product.brand || 'Unbranded'))];
-            if (!(brandsByCategory[currentCategory] as unknown[]).length) brandsByCategory[currentCategory] = ['Unbranded'];
-        }
-    }
     if (type === 'extra_category') {
         let categories: string[];
         try {
@@ -999,13 +1005,7 @@ export async function createVendorUpgradeRequestAction(typeInput: string, valueI
         if (categories.some(category => unlockedCategories.includes(category)))
             return { success: false, error: 'Remove categories that are already unlocked.' };
     }
-    if (type === 'extra_brand') {
-        const parsed = JSON.parse(value) as { category: string; subcategory: string; brand: string };
-        if (!(PRODUCT_MAIN_CATEGORIES as readonly string[]).includes(parsed.category)) return { success: false, error: 'Choose a valid product category.' };
-        if (!unlockedCategories.includes(parsed.category)) return { success: false, error: 'Request access to this category before adding a brand.' };
-        const brands = brandsByCategory[parsed.category];
-        if (Array.isArray(brands) && brands.includes(parsed.brand.trim())) return { success: false, error: 'This brand is already unlocked in the selected category.' };
-    }
+    if (type === 'extra_slots' && !unlockedCategories.includes(value)) return { success: false, error: 'Choose a category that is already unlocked for your store.' };
     if (type === 'extra_category') {
         try {
             const parsed = JSON.parse(value) as { categories?: unknown; details?: Record<string, { subcategory?: unknown; brand?: unknown }> };
@@ -1014,8 +1014,6 @@ export async function createVendorUpgradeRequestAction(typeInput: string, valueI
                     const detail = parsed.details[requestedCategory];
                     if (!detail || typeof detail.subcategory !== 'string' || !isValidProductCategoryPair(requestedCategory, detail.subcategory))
                         return { success: false, error: `Choose a valid subcategory for ${requestedCategory}.` };
-                    if (typeof detail.brand === 'string' && detail.brand.trim().length > 80)
-                        return { success: false, error: 'Brand names must be 80 characters or fewer.' };
                 }
             }
         } catch {
@@ -1033,7 +1031,7 @@ export async function createVendorUpgradeRequestAction(typeInput: string, valueI
     if (existing) return { success: false, error: `This request is already pending with reference ${existing.referenceCode}.` };
     const id = await nextId('VUP', 5, 'vendorUpgradeRequest');
     const referenceCode = `VND-${randomBytes(3).toString('hex').toUpperCase()}`;
-    const requestValue = JSON.stringify({ value, planKey: planKey || null, durationDays, quantity: type === 'monthly_renewal' ? pricing.plans[planKey!].max_products : pricing.addons[type].quantity, maxProductImages: planKey ? pricing.plans[planKey].max_product_images : null });
+    const requestValue = JSON.stringify({ value, planKey: planKey || null, durationDays, quantity: type === 'monthly_renewal' ? pricing.plans[planKey!].max_products : pricing.addons[type].quantity, categorySlotsPerCategory: type === 'extra_category' ? 5 : undefined, maxProductImages: planKey ? pricing.plans[planKey].max_product_images : null });
     try {
         await prisma.vendorUpgradeRequest.create({ data: {
             id, vendorId: session.vendorId, requestType: type, requestedValue: requestValue,
@@ -1067,6 +1065,8 @@ export async function getVendorUpgradeRequestsAction() {
     }) : [];
     const fallbackCategories = [...new Set([...(policy ? [policy.mainCategory] : []), ...products.map(product => product.category)])];
     const fallbackBrands = [...new Set(products.map(product => product.brand || 'Unbranded'))];
+    const categoryProductLimits = categorySlotLimitsFromRequests(requests.filter(request => request.status === 'approved'));
+    const categoryProductUsage = products.reduce((counts, product) => { counts[product.category] = (counts[product.category] || 0) + 1; return counts; }, {} as Record<string, number>);
     return {
         requests: requests.map(request => {
             let purchase: { value?: string; quantity?: number } = {};
@@ -1074,16 +1074,18 @@ export async function getVendorUpgradeRequestsAction() {
             let activation: { active: boolean; message: string; impressions?: number; clicks?: number } | undefined;
             if (request.status === 'approved') {
                 if (request.requestType === 'extra_slots') {
-                    activation = { active: true, message: `+${purchase.quantity || 5} product slots activated with no expiry. Your current limit is ${vendor?.maxProducts ?? 'unlimited'}. Unused slots stay available.` };
+                    const category = purchase.value || 'selected category';
+                    const categoryLimit = categoryProductLimits[category];
+                    activation = { active: true, message: `+${purchase.quantity || 5} product slots activated for ${category} with no expiry. This category now has a ${categoryLimit ?? 'updated'}-product limit; ${Math.max(0, (categoryLimit || 0) - (categoryProductUsage[category] || 0))} slots remain there.` };
                 } else if (request.requestType === 'extra_image_views') {
-                    activation = { active: true, message: `+${purchase.quantity || 1} image per product activated with no expiry. Your current limit is ${vendor?.maxProductImages || 3} images per product.` };
+                    activation = { active: true, message: `+${purchase.quantity || 1} total photo slot per product activated with no expiry. The current limit is ${vendor?.maxProductImages || 3} total photos per product, including the main image.` };
                 } else if (request.requestType === 'extra_category') {
                     let categories: string[] = [];
                     try {
                         const value = JSON.parse(purchase.value || '');
                         categories = Array.isArray(value.categories) ? value.categories.map(String) : [];
                     } catch { if (purchase.value) categories = [purchase.value]; }
-                    activation = { active: true, message: `Category access active: ${categories.join(', ') || purchase.value || 'approved category'}.` };
+                    activation = { active: true, message: `Category access and five product slots per category are active: ${categories.join(', ') || purchase.value || 'approved category'}.` };
                 } else if (request.requestType === 'extra_brand') {
                     try {
                         const value = JSON.parse(purchase.value || '');
@@ -1124,6 +1126,8 @@ export async function getVendorUpgradeRequestsAction() {
             max_product_images: vendor.maxProductImages,
             allowed_categories: vendor.maxProducts == null ? fallbackCategories : vendor.allowedCategories,
             allowed_brands: vendor.maxProducts == null ? fallbackBrands : vendor.allowedBrands,
+            category_product_limits: categoryProductLimits,
+            category_product_usage: categoryProductUsage,
             category_brands: vendor.maxProducts == null ? Object.fromEntries(fallbackCategories.map(category => [category, [...new Set(products.filter(product => product.category === category).map(product => product.brand || 'Unbranded'))].length ? [...new Set(products.filter(product => product.category === category).map(product => product.brand || 'Unbranded'))] : ['Unbranded']])) : vendor.categoryBrands as Record<string, string[]> | null,
             subscription_plan: vendor.subscriptionPlan,
             subscription_expires_at: vendor.subscriptionExpiresAt,
@@ -1144,10 +1148,11 @@ export async function reviewVendorUpgradeRequestAction(id: string, approve: bool
         await prisma.$transaction(async tx => {
             const request = await tx.vendorUpgradeRequest.findUnique({ where: { id }, include: { vendor: true } });
             if (!request || request.status !== 'pending') throw new ProductActionError('This request has already been reviewed. Refresh the list.');
-            let purchase: { value: string; planKey?: VendorPlanKey; durationDays?: number; quantity?: number; maxProductImages?: number };
+            let purchase: { value: string; planKey?: VendorPlanKey; durationDays?: number; quantity?: number; maxProductImages?: number; categorySlotsPerCategory?: number; category_slot_limits?: Record<string, number>; category_slot_grants?: Record<string, { baseline: number; quantity: number }> };
             try { purchase = JSON.parse(request.requestedValue); }
             catch { purchase = { value: request.requestedValue }; }
             const requestedValue = purchase.value ?? request.requestedValue;
+            let reviewedRequestedValue = request.requestedValue;
             const now = new Date();
             if (approve) {
                 let vendor = request.vendor;
@@ -1179,16 +1184,22 @@ export async function reviewVendorUpgradeRequestAction(id: string, approve: bool
                     base.setDate(base.getDate() + duration);
                     const publishedCount = await tx.product.count({ where: { vendorId: vendor.vendorId } });
                     const approvedCapacityAddons = await tx.vendorUpgradeRequest.findMany({
-                        where: { vendorId: vendor.vendorId, status: 'approved', requestType: { in: ['extra_slots', 'extra_image_views'] } },
+                        where: { vendorId: vendor.vendorId, status: 'approved', requestType: { in: ['extra_slots', 'extra_category', 'extra_image_views'] } },
                         select: { requestType: true, requestedValue: true },
                     });
                     const purchasedCapacity = approvedCapacityAddons.reduce((totals, addonRequest) => {
                         try {
-                            const addonPurchase = JSON.parse(addonRequest.requestedValue) as { quantity?: number };
+                            const addonPurchase = JSON.parse(addonRequest.requestedValue) as { value?: string; quantity?: number; categorySlotsPerCategory?: number };
                             const quantity = Number(addonPurchase.quantity);
                             if (Number.isInteger(quantity) && quantity > 0) {
                                 if (addonRequest.requestType === 'extra_slots') totals.productSlots += quantity;
                                 if (addonRequest.requestType === 'extra_image_views') totals.imagesPerProduct += quantity;
+                                if (addonRequest.requestType === 'extra_category' && addonPurchase.categorySlotsPerCategory) {
+                                    try {
+                                        const categoryRequest = JSON.parse(addonPurchase.value || '') as { categories?: unknown[] };
+                                        totals.productSlots += (categoryRequest.categories?.length || quantity) * addonPurchase.categorySlotsPerCategory;
+                                    } catch { totals.productSlots += addonPurchase.categorySlotsPerCategory; }
+                                }
                             }
                         } catch { /* Ignore older malformed request snapshots. */ }
                         return totals;
@@ -1203,7 +1214,21 @@ export async function reviewVendorUpgradeRequestAction(id: string, approve: bool
                     } });
                 } else if (request.requestType === 'extra_slots') {
                     const planVendor = await ensurePlanEntitlements();
-                    await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { maxProducts: (planVendor.maxProducts ?? 5) + (purchase.quantity || 5), updatedAt: now.toISOString() } });
+                    const category = typeof requestedValue === 'string' ? requestedValue.trim() : '';
+                    const quantity = Number.isInteger(purchase.quantity) && purchase.quantity! > 0 ? purchase.quantity! : 5;
+                    if (category && !planVendor.allowedCategories.includes(category)) throw new ProductActionError('The selected category is no longer unlocked.');
+                    if (category) {
+                        const [categoryProducts, priorCapacityRequests] = await Promise.all([
+                            tx.product.count({ where: { vendorId: vendor.vendorId, category } }),
+                            tx.vendorUpgradeRequest.findMany({ where: { vendorId: vendor.vendorId, status: 'approved', requestType: { in: ['extra_category', 'extra_slots'] } }, select: { requestedValue: true } }),
+                        ]);
+                        const existingLimit = categorySlotLimitsFromRequests(priorCapacityRequests)[category] || 0;
+                        const grantBaseline = Math.max(existingLimit, categoryProducts);
+                        purchase.category_slot_limits = { ...(purchase.category_slot_limits || {}), [category]: grantBaseline + quantity };
+                        purchase.category_slot_grants = { ...(purchase.category_slot_grants || {}), [category]: { baseline: grantBaseline, quantity } };
+                        reviewedRequestedValue = JSON.stringify(purchase);
+                    }
+                    await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { maxProducts: (planVendor.maxProducts ?? 5) + quantity, updatedAt: now.toISOString() } });
                 } else if (request.requestType === 'extra_image_views') {
                     const planVendor = await ensurePlanEntitlements();
                     await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { maxProductImages: (planVendor.maxProductImages ?? 3) + (purchase.quantity || 1), updatedAt: now.toISOString() } });
@@ -1225,14 +1250,32 @@ export async function reviewVendorUpgradeRequestAction(id: string, approve: bool
                         throw new ProductActionError('This category package does not match the saved request. Ask the vendor to submit it again.');
                     if (categoriesToAdd.some(category => !(PRODUCT_MAIN_CATEGORIES as readonly string[]).includes(category) || categories.has(category)))
                         throw new ProductActionError('One or more requested categories are invalid or already unlocked.');
+                    const [categoryProducts, priorCapacityRequests] = await Promise.all([
+                        tx.product.findMany({ where: { vendorId: vendor.vendorId, category: { in: categoriesToAdd } }, select: { category: true } }),
+                        tx.vendorUpgradeRequest.findMany({ where: { vendorId: vendor.vendorId, status: 'approved', requestType: { in: ['extra_category', 'extra_slots'] } }, select: { requestedValue: true } }),
+                    ]);
+                    const previousLimits = categorySlotLimitsFromRequests(priorCapacityRequests);
+                    const productCounts = new Map<string, number>();
+                    categoryProducts.forEach(product => productCounts.set(product.category, (productCounts.get(product.category) || 0) + 1));
+                    const slotsPerCategory = Number.isInteger(purchase.categorySlotsPerCategory) && purchase.categorySlotsPerCategory! > 0 ? purchase.categorySlotsPerCategory! : 5;
+                    const categorySlotLimits = { ...previousLimits };
+                    const categorySlotGrants = { ...(purchase.category_slot_grants || {}) };
                     for (const category of categoriesToAdd) {
                         categories.add(category);
+                        const baseline = productCounts.get(category) || 0;
+                        const grantBaseline = Math.max(previousLimits[category] || 0, baseline);
+                        categorySlotLimits[category] = grantBaseline + slotsPerCategory;
+                        categorySlotGrants[category] = { baseline: grantBaseline, quantity: slotsPerCategory };
                         const requestedBrand = categoryDetails[category]?.brand?.trim();
                         const existingBrands = Array.isArray(categoryBrands[category]) ? categoryBrands[category] : [];
                         categoryBrands[category] = [...new Set([...existingBrands, requestedBrand || vendor.allowedBrands[0] || 'Unbranded'])];
                     }
                     const allowedBrands = [...new Set([...vendor.allowedBrands, ...Object.values(categoryBrands).flat()])];
-                    await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { allowedCategories: [...categories], allowedBrands, categoryBrands, updatedAt: now.toISOString() } });
+                    purchase.categorySlotsPerCategory = slotsPerCategory;
+                    purchase.category_slot_limits = categorySlotLimits;
+                    purchase.category_slot_grants = categorySlotGrants;
+                    reviewedRequestedValue = JSON.stringify(purchase);
+                    await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { allowedCategories: [...categories], allowedBrands, categoryBrands, maxProducts: (vendor.maxProducts ?? 5) + slotsPerCategory * categoriesToAdd.length, updatedAt: now.toISOString() } });
                 } else if (request.requestType === 'extra_brand') {
                     vendor = await ensurePlanEntitlements();
                     const parsed = JSON.parse(requestedValue) as { category: string; subcategory?: string; brand: string };
@@ -1253,7 +1296,7 @@ export async function reviewVendorUpgradeRequestAction(id: string, approve: bool
                     await tx.product.update({ where: { id: product.id }, data: { isFeatured: true, featuredUntil: activeUntil.toISOString() } });
                 }
             }
-            const updated = await tx.vendorUpgradeRequest.updateMany({ where: { id, status: 'pending' }, data: { status: approve ? 'approved' : 'rejected', reviewedAt: now.toISOString(), reviewedBy: admin.email, adminNote: note || null } });
+            const updated = await tx.vendorUpgradeRequest.updateMany({ where: { id, status: 'pending' }, data: { requestedValue: approve ? reviewedRequestedValue : request.requestedValue, status: approve ? 'approved' : 'rejected', reviewedAt: now.toISOString(), reviewedBy: admin.email, adminNote: note || null } });
             if (updated.count !== 1) throw new ProductActionError('This request has already been reviewed. Refresh the list.');
         }, { isolationLevel: 'Serializable' });
     } catch (error) {
@@ -1421,7 +1464,7 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
         return { success: false, error: 'Confirm the uploaded payment receipt before approving this application.' };
     const mainCategory = String(approvedMainCategory ?? request.product_main_category ?? '').trim();
     const subcategory = String(approvedSubcategory ?? request.product_subcategory ?? '').trim();
-    const approvedBrand = String(approvedBrandInput ?? request.requested_brand ?? 'Unbranded').trim().replace(/\s+/g, ' ');
+    const approvedBrand = String(approvedBrandInput ?? '').trim().replace(/\s+/g, ' ') || String(request.requested_brand || '').trim().replace(/\s+/g, ' ') || 'Unbranded';
     if (!isValidProductCategoryPair(mainCategory, subcategory)) {
         return { success: false, error: 'The application has an invalid product category selection. Ask the vendor to update their application.' };
     }

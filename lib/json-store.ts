@@ -16,7 +16,7 @@ const defaults: Record<JsonFileName, unknown> = {
 const documentFiles = new Set<JsonFileName>(['counters.json', 'music_settings.json', 'site_settings.json']);
 export type StoreTransaction = Pick<Prisma.TransactionClient,
     | 'storeRecord' | 'storeSetting' | 'storeCounter' | 'product' | 'vendor' | 'vendorRequest'
-    | 'vendorProductPolicy' | 'vendorProductRequest'
+    | 'vendorProductPolicy' | 'vendorProductRequest' | 'vendorUpgradeRequest'
     | 'orderRecord' | 'analyticsEvent' | 'productLike' | 'customerInquiry'
     | 'productFeedback' | 'musicTrack'>;
 

@@ -3,17 +3,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createVendorUpgradeRequestAction, getVendorUpgradeRequestsAction } from '../../(admin)/admin/actions';
 import type { Product } from '../../(public)/components/types/store';
-import { getProductSubcategories, normalizeSelectedProductSubcategory, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
+import { getProductSubcategories, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
 
 type UpgradeData = Awaited<ReturnType<typeof getVendorUpgradeRequestsAction>>;
-type UpgradeKey = `plan:${string}` | 'extra_brand' | 'extra_category' | 'extra_slots' | 'extra_image_views' | 'featured_boost';
+type UpgradeKey = `plan:${string}` | 'extra_category' | 'extra_slots' | 'extra_image_views' | 'featured_boost';
 type CategoryRequestDetail = { subcategory: string };
 
 const addonDescriptions: Record<string, string> = {
-  extra_category: 'Unlock the selected new main category for your store. Your product slot limit does not change; include the subcategory you plan to list so the admin can review the request.',
-  extra_brand: 'Unlock one additional brand inside a category already approved for your store. For example, add Adidas to Fashion and Apparel. This does not add product slots.',
-  extra_slots: 'Permanently adds the package number of product slots to your account. For example, a 5-slot limit becomes 10. Unused slots remain available, and the remaining count goes down as you publish products.',
-  extra_image_views: 'Permanently raises the maximum images allowed on each product by the package quantity. For example, 3 becomes 4 images per product. It is not a shared image-credit pool.',
+  extra_category: 'Unlock one new main category and add five permanent product slots for that category. Tell the admin which subcategory you plan to list.',
+  extra_slots: 'Add five permanent product slots to one category already unlocked for your store. Unused slots stay with that category.',
+  extra_image_views: 'Permanently raises the total photo limit on each product by the package quantity. The main photo counts toward the limit; for example, a 3-photo limit can become 4 total photos.',
   featured_boost: 'Promote one existing product in the rotating sponsored product banner on the storefront. The promotion starts after approval and lasts for the duration shown.',
 };
 
@@ -23,9 +22,6 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
   const [categoriesToUnlock, setCategoriesToUnlock] = useState<string[]>([]);
   const [categoryDetails, setCategoryDetails] = useState<Record<string, CategoryRequestDetail>>({});
   const [category, setCategory] = useState('');
-  const [subcategory, setSubcategory] = useState('');
-  const [customSubcategory, setCustomSubcategory] = useState('');
-  const [brand, setBrand] = useState('');
   const [productId, setProductId] = useState('');
   const [message, setMessage] = useState('');
   const [working, setWorking] = useState(false);
@@ -76,12 +72,8 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
   const categoryAddonLimit = addons.find(item => item.key === 'extra_category')?.quantity || 1;
   const unlockedCategories = data?.entitlements?.allowed_categories || [];
   const lockedCategoryOptions = PRODUCT_MAIN_CATEGORIES.filter(value => !unlockedCategories.includes(value));
-  const exampleCategory = category || unlockedCategories[0] || 'an unlocked main category';
-  const exampleBrand = exampleCategory === 'Electronics and Technology'
-    ? 'Samsung'
-    : exampleCategory === 'Fashion and Apparel' ? 'Nike' : 'a new brand';
   const planOrAddonDescription = selectedPlan
-    ? `${selectedPlan.duration_days} days of vendor access, ${selectedPlan.max_products} product slots and up to ${selectedPlan.max_product_images} images per product.`
+    ? `${selectedPlan.duration_days} days of vendor access, ${selectedPlan.max_products} product slots and up to ${selectedPlan.max_product_images} total photos per product, including the main image.`
     : selectedAddon ? addonDescriptions[selectedAddon.key] : '';
 
   function chooseType(value: UpgradeKey) {
@@ -90,22 +82,18 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
     setCategoriesToUnlock([]);
     setCategoryDetails({});
     setCategory('');
-    setSubcategory('');
-    setCustomSubcategory('');
-    setBrand('');
     setProductId('');
   }
 
   async function submit() {
     const plan = selectedType.startsWith('plan:');
     const requestType = plan ? 'monthly_renewal' : selectedType;
-    const details = Object.fromEntries(categoriesToUnlock.map(value => [value, categoryDetails[value] || { subcategory: '', brand: '' }]));
+    const details = Object.fromEntries(categoriesToUnlock.map(value => [value, categoryDetails[value] || { subcategory: '' }]));
     const value = plan
       ? selectedType.slice(5)
       : selectedType === 'extra_category'
         ? JSON.stringify({ categories: categoriesToUnlock, details })
-        : selectedType === 'extra_brand'
-          ? JSON.stringify({ category, subcategory: normalizeSelectedProductSubcategory(subcategory, customSubcategory), brand })
+        : selectedType === 'extra_slots' ? category
           : selectedType === 'featured_boost' ? productId : '';
 
     if (selectedType === 'extra_category') {
@@ -113,7 +101,7 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
       const missingDetails = categoriesToUnlock.find(value => !categoryDetails[value]?.subcategory);
       if (missingDetails) { setMessage(`Choose the subcategory you plan to list under ${missingDetails}.`); return; }
     }
-    if (selectedType === 'extra_brand' && (!category || !normalizeSelectedProductSubcategory(subcategory, customSubcategory) || !brand.trim())) { setMessage('Choose an unlocked category, subcategory, and brand name.'); return; }
+    if (selectedType === 'extra_slots' && !category) { setMessage('Choose an unlocked category for the additional product slots.'); return; }
     if (selectedType === 'featured_boost' && !productId) { setMessage('Choose one of your products.'); return; }
 
     setWorking(true);
@@ -136,8 +124,9 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
 
     {data?.entitlements && <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
       <p className="text-xs font-black uppercase tracking-wide text-slate-500">Your current access</p>
-      <p className="mt-1 text-sm font-semibold text-slate-800">{data.entitlements.max_products ?? 'Legacy'} product slots <span className="px-1 text-slate-300">·</span> {unlockedCategories.length ? unlockedCategories.join(', ') : 'Existing product approvals'} <span className="px-1 text-slate-300">·</span> {data.entitlements.allowed_brands?.length ? data.entitlements.allowed_brands.join(', ') : 'Existing product approvals'}{data.entitlements.subscription_expires_at ? ` · Expires ${new Date(data.entitlements.subscription_expires_at).toLocaleDateString()}` : ''}</p>
-      {data.entitlements.max_products !== null && <p className="mt-2 text-xs font-bold text-violet-800">Usage: {data.entitlements.published_products} of {data.entitlements.max_products} product slots used · {data.entitlements.remaining_product_slots} remaining · up to {data.entitlements.max_product_images || 3} images per product.</p>}
+      <p className="mt-1 text-sm font-semibold text-slate-800">{data.entitlements.max_products ?? 'Legacy'} product slots <span className="px-1 text-slate-300">·</span> {unlockedCategories.length ? unlockedCategories.join(', ') : 'Existing product approvals'}{data.entitlements.subscription_expires_at ? ` · Expires ${new Date(data.entitlements.subscription_expires_at).toLocaleDateString()}` : ''}</p>
+      {data.entitlements.max_products !== null && <p className="mt-2 text-xs font-bold text-violet-800">Usage: {data.entitlements.published_products} of {data.entitlements.max_products} product slots used · {data.entitlements.remaining_product_slots} remaining · up to {data.entitlements.max_product_images || 3} total photos per product, including the main image.</p>}
+      {!!Object.keys(data?.entitlements?.category_product_limits || {}).length && <p className="mt-2 text-xs text-slate-600">Category slot usage: {Object.entries(data?.entitlements?.category_product_limits || {}).map(([name, limit]) => `${name}: ${data?.entitlements?.category_product_usage?.[name] || 0}/${limit}`).join(' · ')}</p>}
     </div>}
     {data?.entitlements?.subscription_expires_at && <SubscriptionCountdown expiresAt={data.entitlements.subscription_expires_at}/>}
     {data?.entitlements?.subscription_plan && data.entitlements.subscription_expires_at && <aside className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4"><h3 className="text-sm font-black text-amber-950">Subscription payment reminders</h3><p className="mt-1 text-xs leading-5 text-amber-900">Manual {data.entitlements.subscription_plan === 'annually' ? 'annual' : 'monthly'} plan reminders are scheduled for {data.entitlements.subscription_plan === 'annually' ? '30 days, 7 days, 2 days, and on the expiry date' : '7 days, 3 days, 1 day, and on the expiry date'}. Renew by submitting a bank transfer request above.</p>{data.reminders?.length ? <div className="mt-3 space-y-2">{data.reminders.map(reminder => <div key={reminder.id} className="rounded-lg border border-amber-100 bg-white px-3 py-2 text-xs"><p className="font-bold text-slate-800">{reminder.days_before_expiry === 0 ? 'Expiry day reminder' : `${reminder.days_before_expiry} days before expiry`}</p><p className="mt-1 text-slate-600">{reminder.email_status === 'sent' ? 'Email sent' : reminder.email_status === 'disabled' ? 'Dashboard reminder shown; email notifications are disabled' : reminder.email_status === 'not_configured' ? 'Dashboard reminder shown; email delivery is not configured' : reminder.email_status === 'failed' ? 'Dashboard reminder shown; email delivery failed' : 'Reminder scheduled'}</p></div>)}</div> : <p className="mt-2 text-xs text-amber-900">No reminder is due yet. These notices will appear here as the expiry date approaches.</p>}</aside>}
@@ -150,7 +139,7 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
           return <button key={plan.key} type="button" aria-pressed={selectedType === key} onClick={() => chooseType(key)} className={`rounded-xl border p-4 text-left transition ${selectedType === key ? 'border-violet-500 bg-violet-50 ring-2 ring-violet-100' : 'border-slate-200 hover:border-violet-300'}`}>
             <span className="flex items-start justify-between gap-2"><span className="font-black text-slate-950">{plan.label}</span><span className="rounded-full bg-white px-2 py-1 text-xs font-bold text-violet-800">{plan.duration_days} days</span></span>
             <span className="mt-3 block text-2xl font-black text-slate-950">₦{plan.price.toLocaleString()}</span>
-            <span className="mt-1 block text-xs leading-5 text-slate-600">{plan.max_products} product slots · {plan.max_product_images} images per product</span>
+            <span className="mt-1 block text-xs leading-5 text-slate-600">{plan.max_products} product slots · {plan.max_product_images} total photos per product (main image included)</span>
           </button>;
         })}
         {!plans.length && <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">No subscription plans are available right now. Contact the administrator.</p>}
@@ -178,40 +167,20 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
       {selectedPlan && <p className="mt-1 text-sm font-bold text-violet-800">₦{selectedPlan.price.toLocaleString()} · {selectedPlan.duration_days} days · {selectedPlan.max_products} product slots</p>}
       {selectedAddon && <p className="mt-1 text-sm font-bold text-violet-800">₦{selectedAddon.price.toLocaleString()}{selectedAddon.duration_days ? ` · ${selectedAddon.duration_days} days` : ''}</p>}
       {planOrAddonDescription && <p className="mt-2 text-sm leading-6 text-slate-600">{planOrAddonDescription}</p>}
-      {(selectedType === 'extra_brand' || selectedType === 'extra_slots') && <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm leading-6 text-blue-900">
-        {selectedType === 'extra_brand'
-          ? `Example: In ${exampleCategory}, Extra brand can add ${brand.trim() || exampleBrand} as an approved brand. It does not add product slots; choose Extra product slots if you need room for more listings.`
-          : `Example: Extra product slots gives you ${selectedAddon?.quantity || 5} more listings using categories and brands already approved for your store. It does not add a brand; choose Extra brand to add one in an unlocked category.`}
-      </p>}
+      {selectedType === 'extra_slots' && <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm leading-6 text-blue-900">The {selectedAddon?.quantity || 5} added slots are assigned to {category || 'the category you select'}; they do not unlock a new category.</p>}
 
       {selectedType === 'extra_category' && <div className="mt-4 space-y-4">
-        <div><p className="text-sm font-bold text-slate-800">Choose {categoryAddonLimit} category {categoryAddonLimit === 1 ? 'to unlock' : 'categories to unlock'}</p><p className="mt-1 text-xs leading-5 text-slate-500">Already unlocked categories are omitted. For each new category, tell the admin the subcategory you plan to sell and optionally your brand.</p></div>
+        <div><p className="text-sm font-bold text-slate-800">Choose {categoryAddonLimit} category {categoryAddonLimit === 1 ? 'to unlock' : 'categories to unlock'}</p><p className="mt-1 text-xs leading-5 text-slate-500">Already unlocked categories are omitted. Each approved new category includes five product slots for that category.</p></div>
         <div className="grid gap-2 sm:grid-cols-2">{lockedCategoryOptions.map(value => <label key={value} className={`flex items-center gap-3 rounded-xl border p-3 text-sm ${categoriesToUnlock.includes(value) ? 'border-violet-400 bg-violet-50 font-bold text-violet-900' : 'border-slate-200 text-slate-700'}`}><input type="checkbox" checked={categoriesToUnlock.includes(value)} disabled={!categoriesToUnlock.includes(value) && categoriesToUnlock.length >= categoryAddonLimit} onChange={event => { setCategoriesToUnlock(current => event.target.checked ? [...current, value] : current.filter(item => item !== value)); }} className="accent-violet-700"/><span>{value}</span></label>)}</div>
         {!lockedCategoryOptions.length && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">All product categories are already unlocked for your account.</p>}
-        {categoriesToUnlock.map(value => <fieldset key={value} className="grid gap-3 rounded-xl border border-violet-100 bg-violet-50/40 p-4 sm:grid-cols-2">
+        {categoriesToUnlock.map(value => <fieldset key={value} className="grid gap-3 rounded-xl border border-violet-100 bg-violet-50/40 p-4">
           <legend className="px-1 text-sm font-black text-slate-900">{value} request details</legend>
           <label className="text-sm font-semibold text-slate-700">Subcategory you plan to list
-            <select required value={categoryDetails[value]?.subcategory || ''} onChange={event => setCategoryDetails(current => ({ ...current, [value]: { ...(current[value] || { brand: '' }), subcategory: event.target.value } }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5"><option value="">Choose subcategory</option>{getProductSubcategories(value).map(item => <option key={item} value={item}>{item}</option>)}</select>
+            <select required value={categoryDetails[value]?.subcategory || ''} onChange={event => setCategoryDetails(current => ({ ...current, [value]: { subcategory: event.target.value } }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5"><option value="">Choose subcategory</option>{getProductSubcategories(value).map(item => <option key={item} value={item}>{item}</option>)}</select>
           </label>
         </fieldset>)}
       </div>}
-
-      {selectedType === 'extra_brand' && <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="sm:col-span-2 rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900">Choose a category you already have unlocked, the subcategory where you sell, and the new brand. If the category is locked, first submit a category request. Subcategories such as Shoes - Women and Shoes - Kids are listing choices and don’t need a separate upgrade.</div>
-        <label className="text-sm font-semibold text-slate-700">Unlocked main category
-          <select value={category} onChange={event => { setCategory(event.target.value); setSubcategory(''); setCustomSubcategory(''); }} disabled={!unlockedCategories.length} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 disabled:bg-slate-50"><option value="">{unlockedCategories.length ? 'Choose an unlocked category' : 'No categories unlocked yet'}</option>{unlockedCategories.map(value => <option key={value} value={value}>{value}</option>)}</select>
-        </label>
-        <label className="text-sm font-semibold text-slate-700">Subcategory
-          <select value={subcategory} onChange={event => { setSubcategory(event.target.value); setCustomSubcategory(''); }} disabled={!category} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 disabled:bg-slate-50"><option value="">Choose a subcategory</option>{getProductSubcategories(category).map(value => <option key={value} value={value}>{value}</option>)}</select>
-        </label>
-        {subcategory === 'Other' && <label className="text-sm font-semibold text-slate-700 sm:col-span-2">Describe your subcategory
-          <input required maxLength={100} value={customSubcategory} onChange={event => setCustomSubcategory(event.target.value)} placeholder="For example, Senator styles" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5"/>
-        </label>}
-        <label className="text-sm font-semibold text-slate-700 sm:col-span-2">Brand name
-          <input maxLength={80} value={brand} onChange={event => setBrand(event.target.value)} placeholder="For example, Samsung" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5"/>
-        </label>
-        {!unlockedCategories.length && <p className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">Choose the category add-on first, submit the category you want to unlock, and wait for admin approval. Then you can request a brand for that category.</p>}
-      </div>}
+      {selectedType === 'extra_slots' && <label className="mt-4 block text-sm font-semibold text-slate-700">Category receiving the five new slots<select value={category} onChange={event => setCategory(event.target.value)} disabled={!unlockedCategories.length} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 disabled:bg-slate-50"><option value="">{unlockedCategories.length ? 'Choose an unlocked category' : 'No categories unlocked yet'}</option>{unlockedCategories.map(value => <option key={value} value={value}>{value}</option>)}</select></label>}
       {selectedType === 'featured_boost' && <label className="mt-4 block text-sm font-semibold text-slate-700">Product to feature<select value={productId} onChange={event => setProductId(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5"><option value="">Choose one of your products</option>{products.map(product => <option key={product.id} value={product.id}>{product.title}</option>)}</select></label>}
 
       <button type="button" disabled={working || !selectedPlan && !selectedAddon} onClick={() => void submit()} className="mt-5 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50">{working ? 'Creating request…' : selectedPlan ? 'Continue with this plan' : 'Continue with this add-on'}</button>

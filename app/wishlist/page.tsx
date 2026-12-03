@@ -8,15 +8,17 @@ import { useToast } from '../components/ToastProvider';
 import { BackToStorefrontLink, ContinueShoppingLink } from '../(public)/components/StorefrontLinks';
 import { FaHeart } from 'react-icons/fa6';
 export default function WishlistPage() {
-    const { wishlist, isReady } = useCart();
+    const { wishlist, isReady, reconcileWishlist } = useCart();
     const { notify } = useToast();
     const [products, setProducts] = useState<Product[]>([]);
     const [productsLoading, setProductsLoading] = useState(true);
     useEffect(() => {
         let active = true;
         getPublicProductsAction().then(items => {
-            if (active)
+            if (active) {
                 setProducts(items);
+                reconcileWishlist(items.map(product => product.id));
+            }
         }).catch(error => {
             if (active)
                 notify('error', error instanceof Error ? error.message : 'Could not load saved products.', 'Wishlist loading failed');
@@ -25,7 +27,7 @@ export default function WishlistPage() {
                 setProductsLoading(false);
         });
         return () => { active = false; };
-    }, [notify]);
+    }, [notify, reconcileWishlist]);
     const savedProducts = useMemo(() => products.filter(product => wishlist.includes(product.id)), [products, wishlist]);
     if (!isReady || productsLoading)
         return <main className="mx-auto max-w-6xl px-4 py-20 text-center"><div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-violet-100 border-t-violet-600"/><p className="mt-4 text-sm font-semibold text-slate-500">Restoring your wishlist…</p></main>;
