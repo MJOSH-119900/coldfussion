@@ -12,7 +12,7 @@ import { getBrandSettings, saveBrandSettings } from '../../../lib/branding';
 import { saveStorefrontTheme } from '../../../lib/storefront-theme';
 import { getOwnerAbout, saveOwnerAbout } from '../../../lib/about';
 import { getAdminCustomerContent, getAdminCustomerContentCount, markCustomerInquiryRead, moderateProductFeedback, removeProductFeedback } from '../../../lib/customer-content';
-import { getUpgradeAnnouncement, saveUpgradeAnnouncement } from '../../../lib/announcements';
+import { deleteUpgradeAnnouncement, getUpgradeAnnouncement, saveUpgradeAnnouncement } from '../../../lib/announcements';
 import { createSupabaseAdminClient } from '../../../server/supabase-admin';
 import { createSupabaseServerClient, getAuthCallbackUrl } from '../../../server/supabase';
 import { createVendorVerificationSignedUrl, deleteProductImage, deleteStoreAsset, deleteStoreAssetIfUnused, deleteVendorVerificationFile, getStoreAssetPathFromUrl, uploadCompressedProductImage, uploadStoreAsset, uploadVendorVerificationFile } from '../../../server/storage';
@@ -26,7 +26,7 @@ import { checkPasswordAgainstBreaches } from '../../../lib/password-security';
 import { getPasswordPolicyError } from '../../../lib/password-policy';
 import { normalizeVendorPricing, vendorPriceFor, type VendorAddonKey, type VendorPlanKey } from '../../../lib/vendor-pricing';
 import { getUploadLimits } from '../../../lib/upload-limits-server';
-import type { NotificationAudience, StoreNotification } from '../../../lib/notification-types';
+import { isNotificationActive, type NotificationAudience, type StoreNotification } from '../../../lib/notification-types';
 import type { SupportSettings } from '../../../lib/support-types';
 import { normalizeLatestProducts } from '../../../lib/latest-products';
 const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -154,14 +154,25 @@ export async function getAdminNotificationsAction(): Promise<StoreNotification[]
     return Array.isArray(settings.store_notifications) ? settings.store_notifications as StoreNotification[] : [];
 }
 
-export async function createStoreNotificationAction(input: { title: string; message: string; audience: NotificationAudience }) {
+export async function createStoreNotificationAction(input: { title: string; message: string; audience: NotificationAudience; expires_at?: string | null }) {
     await requireAdmin();
     const title = String(input?.title || '').trim().slice(0, 100);
     const message = String(input?.message || '').trim().slice(0, 2000);
     const audience = input?.audience;
+    const expiresAt = input?.expires_at ? Date.parse(input.expires_at) : null;
     if (!title || !message) return { success: false as const, error: 'Add a title and notification message.' };
     if (!['customers', 'vendors', 'all'].includes(audience)) return { success: false as const, error: 'Choose customers, vendors, or everyone.' };
-    const notification: StoreNotification = { id: randomUUID(), title, message, audience, created_at: new Date().toISOString() };
+    if (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) {
+        return { success: false as const, error: 'Choose an expiry time in the future.' };
+    }
+    const notification: StoreNotification = {
+        id: randomUUID(),
+        title,
+        message,
+        audience,
+        created_at: new Date().toISOString(),
+        ...(expiresAt !== null ? { expires_at: new Date(expiresAt).toISOString() } : {}),
+    };
     await updateJson<Record<string, unknown>>('site_settings.json', current => ({
         ...current,
         store_notifications: [notification, ...(Array.isArray(current.store_notifications) ? current.store_notifications as StoreNotification[] : [])].slice(0, 100),
@@ -188,7 +199,7 @@ export async function getVendorNotificationsAction(): Promise<StoreNotification[
     await requireVendor();
     const settings = await readJson<Record<string, unknown>>('site_settings.json', {});
     return (Array.isArray(settings.store_notifications) ? settings.store_notifications as StoreNotification[] : [])
-        .filter(item => item.audience === 'vendors' || item.audience === 'all');
+        .filter(item => (item.audience === 'vendors' || item.audience === 'all') && isNotificationActive(item));
 }
 
 export async function saveSupportSettingsAction(input: SupportSettings) {
@@ -317,13 +328,27 @@ export async function getUpgradeAnnouncementAction() {
     await requireAdmin();
     return getUpgradeAnnouncement();
 }
-export async function saveUpgradeAnnouncementAction(title: string, message: string, enabled: boolean) {
+export async function saveUpgradeAnnouncementAction(title: string, message: string, enabled: boolean, expiresAt?: string | null) {
     await requireAdmin();
     try {
-        return { success: true, announcement: await saveUpgradeAnnouncement(title, message, enabled) };
+        const announcement = await saveUpgradeAnnouncement(title, message, enabled, expiresAt);
+        revalidatePath('/');
+        revalidatePath('/vendor/dashboard');
+        return { success: true, announcement };
     }
     catch (error) {
         return { success: false, error: error instanceof Error ? error.message : 'Could not save the announcement.' };
+    }
+}
+export async function deleteUpgradeAnnouncementAction() {
+    await requireAdmin();
+    try {
+        const announcement = await deleteUpgradeAnnouncement();
+        revalidatePath('/');
+        revalidatePath('/vendor/dashboard');
+        return { success: true, announcement };
+    } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : 'Could not delete the announcement.' };
     }
 }
 export async function getProductsAction() { await requireAdmin(); return readJson<Product[]>('products.json', []); }
@@ -1833,57 +1858,61 @@ export async function registerVendorAction(data: FormData) {
     let logoExtension = '';
     const verificationDocType = String(data.get('verification_doc_type') || '').trim().toUpperCase();
     if (!/^[a-z0-9](?:[a-z0-9.]{4,28}[a-z0-9])$/.test(emailUsername) || emailUsername.includes('..'))
-        return { success: false, error: 'Enter a valid Gmail username using 6 to 30 letters, numbers, or periods.' };
-    if (!validEmail(email)) return { success: false, error: 'Enter a valid Gmail address.' };
+        return { success: false, field: 'email_username', error: 'Enter 6 to 30 Gmail username characters: letters, numbers, or periods. Do not include @gmail.com.' };
+    if (!validEmail(email)) return { success: false, field: 'email_username', error: 'Enter a valid Gmail username before @gmail.com.' };
     if (!/^[a-zA-Z0-9._-]{3,30}$/.test(username))
-        return { success: false, error: 'Use a username with 3 to 30 letters, numbers, dots, dashes, or underscores.' };
-    if (!businessName || !ownerName || !whatsappNumber || !businessAddress || !businessDescription)
-        return { success: false, error: 'Complete all required business details.' };
+        return { success: false, field: 'username', error: 'Use 3 to 30 letters, numbers, dots, dashes, or underscores.' };
+    if (!businessName) return { success: false, field: 'business_name', error: 'Enter the name customers will see for your business.' };
+    if (!ownerName) return { success: false, field: 'owner_name', error: 'Enter the full name of the person responsible for this application.' };
+    if (!whatsappNumber) return { success: false, field: 'whatsapp_number', error: 'Enter a WhatsApp number where the admin can contact you.' };
+    if (!businessAddress) return { success: false, field: 'business_address', error: 'Enter your city and business location.' };
+    if (!businessDescription) return { success: false, field: 'business_description', error: 'Describe what your business sells.' };
     if (!['CAC', 'NIN'].includes(verificationDocType))
-        return { success: false, error: 'Choose CAC or NIN and upload the matching verification document.' };
+        return { success: false, field: 'verification_doc_type', error: 'Choose whether the file you are uploading is a CAC certificate or NIN document.' };
     if (!productSubcategory || !isValidProductCategoryPair(productMainCategory, productSubcategory))
-        return { success: false, error: 'Select a valid product main category and subcategory.' };
+        return { success: false, field: !productMainCategory ? 'product_main_category' : 'product_subcategory', error: 'Choose a valid main category and one of its subcategories.' };
     if (!requestedBrand || requestedBrand.length > 80)
-        return { success: false, error: 'Enter the first brand name (or use “Unbranded”).' };
+        return { success: false, field: 'requested_brand', error: 'Enter the first brand name, or enter “Unbranded” if your products have no brand.' };
     const onboardingSettings = await readVendorApplicationSettings();
     const emailEnabled = await areEmailNotificationsEnabled();
-    if (!emailEnabled && confirmationEmailUsername !== emailUsername)
-        return { success: false, error: 'The Gmail usernames do not match. Re-enter the name before @gmail.com.' };
+    if (confirmationEmailUsername !== emailUsername)
+        return { success: false, field: 'confirm_email_username', error: 'The Gmail usernames do not match. Re-enter the same name before @gmail.com.' };
     let verificationFile: Awaited<ReturnType<typeof validateVendorDocumentFile>>;
     let receiptFile: Awaited<ReturnType<typeof validateVendorDocumentFile>> | undefined;
     try {
-        verificationFile = await validateVendorDocumentFile(data.get('verification_document'));
+        verificationFile = await validateVendorDocumentFile(data.get('verification_document'), 'verification document');
         if (onboardingSettings.payment_enabled)
-            receiptFile = await validateVendorDocumentFile(data.get('payment_receipt'));
+            receiptFile = await validateVendorDocumentFile(data.get('payment_receipt'), 'payment receipt');
     } catch (error) {
-        return { success: false, error: error instanceof Error ? error.message : 'Choose valid verification files.' };
+        const message = error instanceof Error ? error.message : 'Choose a valid document file.';
+        return { success: false, field: message.toLowerCase().includes('payment receipt') ? 'payment_receipt' : 'verification_document', error: message };
     }
     if (logoFile instanceof File && logoFile.size > 0) {
         const uploadLimits = await getUploadLimits();
         if (logoFile.size < uploadLimits.minimum_kb * 1024 || logoFile.size > uploadLimits.maximum_kb * 1024)
-            return { success: false, error: `Business logos must be between ${uploadLimits.minimum_kb} KB and ${uploadLimits.maximum_kb} KB after image optimization.` };
+            return { success: false, field: 'business_logo', error: `The optimized logo must be between ${uploadLimits.minimum_kb} KB and ${uploadLimits.maximum_kb} KB.` };
         logoExtension = path.extname(logoFile.name).toLowerCase();
         if (!/^\.(jpg|jpeg|png|webp)$/.test(logoExtension))
-            return { success: false, error: 'Use a JPG, PNG, or WEBP business logo.' };
+            return { success: false, field: 'business_logo', error: 'Choose a JPG, PNG, or WEBP image for your business logo.' };
         logoBytes = Buffer.from(await logoFile.arrayBuffer());
         if (!isValidProductImage(logoExtension, logoBytes))
-            return { success: false, error: 'The business logo is not a valid image. Choose a JPG, PNG, or WEBP file.' };
+            return { success: false, field: 'business_logo', error: 'This file is not a valid logo image. Choose a JPG, PNG, or WEBP file.' };
     }
     const vendors = await readJson<VendorRegistrationRecord[]>('vendors.json', []);
     const requests = await readJson<VendorRegistrationRecord[]>('vendor_requests.json', []);
     if (vendors.some(v => String(v.email || '').trim().toLowerCase() === email) || requests.some(r => String(r.email || '').trim().toLowerCase() === email && r.status === 'pending'))
-        return { success: false, error: 'An application or vendor account already exists for this email address.' };
+        return { success: false, field: 'email_username', error: 'An application or vendor account already uses this Gmail address. Check the name or contact the store administrator.' };
     if (!emailEnabled) {
         try {
             if (await findSupabaseUserIdByEmail(email))
-                return { success: false, error: 'This email already has an account. Contact the administrator to link your vendor application without changing that account.' };
+                return { success: false, field: 'email_username', error: 'This Gmail address already has an account. Contact the store administrator for help with vendor access.' };
         } catch (error) {
             console.error('Could not check for an existing Auth account:', error instanceof Error ? error.message : error);
-            return { success: false, error: 'Could not safely check this email against existing accounts. Try again later.' };
+            return { success: false, field: 'email_username', error: 'We could not verify this Gmail address right now. Please try again later.' };
         }
     }
     if (vendors.some(v => String(v.username || '').trim().toLowerCase() === username.toLowerCase()) || requests.some(r => String(r.username || '').trim().toLowerCase() === username.toLowerCase() && r.status === 'pending'))
-        return { success: false, error: 'That username is already in use. Choose another.' };
+        return { success: false, field: 'username', error: 'That seller username is already in use. Choose a different one.' };
     const requestId = await nextId('VREQ', 4, 'vendorRequest');
     const now = new Date();
     const createdAt = now.toISOString();
@@ -1892,6 +1921,7 @@ export async function registerVendorAction(data: FormData) {
     let verificationDocPath = '';
     let paymentReceiptPath = '';
     const uploadedPrivatePaths: string[] = [];
+    let uploadingField: 'verification_document' | 'payment_receipt' = 'verification_document';
     try {
         verificationDocPath = await uploadVendorVerificationFile(
             `${requestId}/identity/${verificationDocType.toLowerCase()}-${Date.now()}${verificationFile.extension}`,
@@ -1900,6 +1930,7 @@ export async function registerVendorAction(data: FormData) {
         );
         uploadedPrivatePaths.push(verificationDocPath);
         if (receiptFile) {
+            uploadingField = 'payment_receipt';
             paymentReceiptPath = await uploadVendorVerificationFile(
                 `${requestId}/payment/receipt-${Date.now()}${receiptFile.extension}`,
                 receiptFile.bytes,
@@ -1910,7 +1941,8 @@ export async function registerVendorAction(data: FormData) {
     } catch (error) {
         await Promise.all(uploadedPrivatePaths.map(filePath => deleteVendorVerificationFile(filePath).catch(cleanupError => console.error('Could not clean up a partial vendor document upload:', cleanupError))));
         console.error('Could not save vendor verification documents:', error);
-        return { success: false, error: error instanceof Error ? error.message : 'Could not securely save the uploaded documents.' };
+        const label = uploadingField === 'payment_receipt' ? 'payment receipt' : 'verification document';
+        return { success: false, field: uploadingField, error: `We could not save your ${label}. Please try again with a valid file.` };
     }
     if (logoBytes) {
         const fileName = `logo-${Date.now()}${logoExtension}`;
@@ -1952,7 +1984,9 @@ export async function registerVendorAction(data: FormData) {
     if (duplicatePendingApplication || duplicateUsername) {
         if (logo) await deleteStoreAsset(logo).catch(cleanupError => console.error('Could not remove a duplicate vendor logo:', cleanupError));
         await Promise.all(uploadedPrivatePaths.map(filePath => deleteVendorVerificationFile(filePath).catch(cleanupError => console.error('Could not clean up duplicate vendor documents:', cleanupError))));
-        return { success: false, error: duplicateUsername ? 'That username is already in use. Choose another.' : 'An application already exists for this email address.' };
+        return duplicateUsername
+            ? { success: false, field: 'username', error: 'That seller username is already in use. Choose a different one.' }
+            : { success: false, field: 'email_username', error: 'An application already uses this Gmail address. Check the name or contact the store administrator.' };
     }
     let invitationSent = false;
     let setupLink: string | undefined;
@@ -1961,7 +1995,7 @@ export async function registerVendorAction(data: FormData) {
             setupLink = await issueVendorSetupLink(requestId);
         } catch (error) {
             console.error('Could not generate vendor setup link:', error instanceof Error ? error.message : error);
-            return { success: false, error: 'Your application is saved, but the secure setup link could not be generated. Contact the administrator.' };
+            return { success: false, applicationSaved: true, error: 'Your application has been saved, but account setup could not be completed.' };
         }
     } else try {
         const admin = createSupabaseAdminClient();
@@ -2147,12 +2181,41 @@ export async function getAdminStorageUsageAction() {
     `;
     const row = rows[0];
     if (!row) throw new Error('Supabase usage information is unavailable.');
+    const settings = await readJson<Record<string, unknown>>('site_settings.json', {});
+    const estimate = settings.supabase_egress_estimate;
+    const storedDays = estimate && typeof estimate === 'object' && 'days' in estimate &&
+        estimate.days && typeof estimate.days === 'object'
+        ? estimate.days as Record<string, unknown>
+        : {};
+    const currentMonth = new Date().toISOString().slice(0, 7);
+    let estimatedEgressBytes = 0;
+    let measuredResponses = 0;
+    let unreadableResponses = 0;
+    let trackedDays = 0;
+    for (const [date, value] of Object.entries(storedDays)) {
+        if (!date.startsWith(currentMonth) || !value || typeof value !== 'object') continue;
+        const day = value as Record<string, unknown>;
+        if (Number.isSafeInteger(day.bytes) && Number(day.bytes) >= 0) estimatedEgressBytes += Number(day.bytes);
+        if (Number.isSafeInteger(day.responses) && Number(day.responses) >= 0) measuredResponses += Number(day.responses);
+        if (Number.isSafeInteger(day.unreadableResponses) && Number(day.unreadableResponses) >= 0) unreadableResponses += Number(day.unreadableResponses);
+        trackedDays++;
+    }
     return {
         databaseSizeBytes: Number(row.database_size_bytes),
         storageSizeBytes: Number(row.storage_size_bytes),
         storageObjects: Number(row.storage_objects),
         productImageSizeBytes: Number(row.product_image_size_bytes),
         productImageObjects: Number(row.product_image_objects),
+        egressEstimate: {
+            bytes: estimatedEgressBytes,
+            measuredResponses,
+            unreadableResponses,
+            trackedDays,
+            period: currentMonth,
+            lastReportedAt: estimate && typeof estimate === 'object' && 'updatedAt' in estimate && typeof estimate.updatedAt === 'string'
+                ? estimate.updatedAt
+                : null,
+        },
         checkedAt: new Date().toISOString(),
     };
 }

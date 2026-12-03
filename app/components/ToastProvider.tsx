@@ -1,5 +1,7 @@
 'use client';
 import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
+import type { IconType } from 'react-icons';
+import { FaCheck, FaCircleExclamation, FaCircleInfo, FaCircleQuestion, FaPenToSquare, FaTriangleExclamation, FaXmark } from 'react-icons/fa6';
 type ToastKind = 'success' | 'error' | 'warning' | 'info';
 type ToastItem = {
     id: number;
@@ -23,14 +25,14 @@ type ToastContextValue = {
 const ToastContext = createContext<ToastContextValue | null>(null);
 let toastId = 0;
 const styles: Record<ToastKind, {
-    icon: string;
+    icon: IconType;
     shell: string;
     iconShell: string;
 }> = {
-    success: { icon: '✓', shell: 'border-emerald-200 bg-white', iconShell: 'bg-emerald-100 text-emerald-700' },
-    error: { icon: '!', shell: 'border-rose-200 bg-white', iconShell: 'bg-rose-100 text-rose-700' },
-    warning: { icon: '⚠', shell: 'border-amber-200 bg-white', iconShell: 'bg-amber-100 text-amber-700' },
-    info: { icon: 'i', shell: 'border-blue-200 bg-white', iconShell: 'bg-blue-100 text-blue-700' },
+    success: { icon: FaCheck, shell: 'border-emerald-200 bg-white', iconShell: 'bg-emerald-100 text-emerald-700' },
+    error: { icon: FaCircleExclamation, shell: 'border-rose-200 bg-white', iconShell: 'bg-rose-100 text-rose-700' },
+    warning: { icon: FaTriangleExclamation, shell: 'border-amber-200 bg-white', iconShell: 'bg-amber-100 text-amber-700' },
+    info: { icon: FaCircleInfo, shell: 'border-blue-200 bg-white', iconShell: 'bg-blue-100 text-blue-700' },
 };
 export function ToastProvider({ children }: {
     children: ReactNode;
@@ -66,16 +68,17 @@ export function ToastProvider({ children }: {
     <div aria-live="polite" aria-atomic="false" className="pointer-events-none fixed right-4 top-4 z-[100] flex w-[390px] max-w-[calc(100vw-2rem)] flex-col gap-3 sm:right-6 sm:top-6">
       {toasts.map(toast => {
             const style = styles[toast.kind];
+            const Icon = style.icon;
             return <div key={toast.id} role={toast.kind === 'error' ? 'alert' : 'status'} className={`pointer-events-auto flex items-start gap-3 rounded-2xl border p-4 shadow-xl shadow-slate-900/10 animate-[toast-in_.22s_ease-out] ${style.shell}`}>
-          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-black ${style.iconShell}`}>{style.icon}</span>
+          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${style.iconShell}`}><Icon aria-hidden="true" className="h-4 w-4"/></span>
           <div className="min-w-0 flex-1"><p className="text-sm font-bold text-slate-900">{toast.title}</p>{toast.message && <p className="mt-1 break-words text-sm leading-5 text-slate-600">{toast.message}</p>}</div>
-          <button onClick={() => setToasts(current => current.filter(item => item.id !== toast.id))} aria-label="Dismiss notification" className="rounded-lg px-2 text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</button>
+          <button onClick={() => setToasts(current => current.filter(item => item.id !== toast.id))} aria-label="Dismiss notification" title="Dismiss notification" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><FaXmark aria-hidden="true" className="h-4 w-4"/></button>
         </div>;
         })}
     </div>
     {dialog && <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/45 p-4 backdrop-blur-[2px]" role="presentation">
       <section role="alertdialog" aria-modal="true" aria-labelledby="app-confirm-title" aria-describedby="app-confirm-message" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-        <div className={`mb-4 grid h-11 w-11 place-items-center rounded-full text-lg font-black ${dialog.danger ? 'bg-rose-100 text-rose-700' : 'bg-violet-100 text-violet-700'}`}>{dialog.danger ? '!' : dialog.mode === 'prompt' ? '↵' : '?'}</div>
+        <div className={`mb-4 grid h-11 w-11 place-items-center rounded-full ${dialog.danger ? 'bg-rose-100 text-rose-700' : 'bg-violet-100 text-violet-700'}`}>{dialog.danger ? <FaTriangleExclamation aria-hidden="true" className="h-5 w-5"/> : dialog.mode === 'prompt' ? <FaPenToSquare aria-hidden="true" className="h-5 w-5"/> : <FaCircleQuestion aria-hidden="true" className="h-5 w-5"/>}</div>
         <h2 id="app-confirm-title" className="text-lg font-black text-slate-900">{dialog.title}</h2>
         <p id="app-confirm-message" className="mt-2 text-sm leading-6 text-slate-600">{dialog.message}</p>
         {dialog.mode === 'prompt' && <input autoFocus value={promptValue} onChange={event => setPromptValue(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (!dialog.required || promptValue.trim())) closeDialog(promptValue); }} placeholder={dialog.placeholder || ''} className="mt-4 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"/>}

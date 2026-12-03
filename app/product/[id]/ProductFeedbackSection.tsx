@@ -4,6 +4,7 @@ import { FormEvent, useState, useTransition } from 'react';
 import type { ProductFeedback } from '../../(public)/components/types/store';
 import { useToast } from '../../components/ToastProvider';
 import { submitProductFeedbackAction } from '../../(public)/components/public-actions';
+import { FaChevronDown, FaStar } from 'react-icons/fa6';
 
 export default function ProductFeedbackSection({ productId, initialFeedback }: {
     productId: string;
@@ -47,12 +48,12 @@ export default function ProductFeedbackSection({ productId, initialFeedback }: {
                 </div>
                 <div className="flex items-center gap-3">
                     {feedback.length > 0 && <div className="text-right">
-                        <p className="font-black text-slate-800">{average.toFixed(1)} <span aria-label="out of 5 stars" className="text-amber-400 drop-shadow-[0_1px_1px_rgba(180,83,9,0.4)]">★</span></p>
+                        <p className="inline-flex items-center gap-1 font-black text-slate-800">{average.toFixed(1)} <span aria-label="out of 5 stars" className="inline-flex text-amber-400 drop-shadow-[0_1px_1px_rgba(180,83,9,0.4)]"><FaStar aria-hidden="true" className="h-3.5 w-3.5"/></span></p>
                         <p className="text-xs text-slate-500">{feedback.length} total</p>
                     </div>}
                     <button type="button" aria-expanded={expanded} aria-controls={`product-feedback-${productId}`} onClick={() => setExpanded(open => !open)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800 sm:px-4 sm:text-sm">
                         <span>{expanded ? 'Hide feedback' : 'Read reviews & write one'}</span>
-                        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`}><path strokeLinecap="round" strokeLinejoin="round" d="m6 9 6 6 6-6"/></svg>
+                        <FaChevronDown aria-hidden="true" className={`h-3.5 w-3.5 text-violet-700 transition-transform ${expanded ? 'rotate-180' : ''}`}/>
                     </button>
                 </div>
             </div>
@@ -64,7 +65,7 @@ export default function ProductFeedbackSection({ productId, initialFeedback }: {
                         {feedback.slice(0, 10).map(item => <article key={item.id} className="w-[min(82vw,360px)] min-w-[260px] shrink-0 snap-start rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-violet-50/60 p-3 shadow-sm sm:p-4">
                             <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0"><p className="truncate font-bold text-slate-900">{item.name}</p><time className="mt-1 block text-xs text-slate-400" dateTime={item.created_at}>{item.created_at.slice(0, 10)}</time></div>
-                                <span className="shrink-0 rounded-full border border-amber-100 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-400 shadow-sm drop-shadow-[0_1px_1px_rgba(180,83,9,0.3)]" aria-label={`${item.rating} out of 5 stars`}>{'★'.repeat(item.rating)}<span className="text-slate-200">{'★'.repeat(5 - item.rating)}</span></span>
+                                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-100 bg-amber-50 px-2.5 py-1 text-xs font-bold shadow-sm drop-shadow-[0_1px_1px_rgba(180,83,9,0.3)]" aria-label={`${item.rating} out of 5 stars`}>{Array.from({ length: 5 }, (_, index) => <FaStar key={index} aria-hidden="true" className={`h-3 w-3 ${index < item.rating ? 'text-amber-400' : 'text-slate-200'}`}/>)}</span>
                             </div>
                             <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm leading-5 text-slate-600">{item.message}</p>
                         </article>)}
@@ -82,7 +83,7 @@ export default function ProductFeedbackSection({ productId, initialFeedback }: {
                             <div className="mt-1 flex min-h-12 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 shadow-sm transition focus-within:border-violet-400 focus-within:shadow-md focus-within:ring-4 focus-within:ring-violet-100">
                                 {[1, 2, 3, 4, 5].map(value => <label key={value} title={`${value} star${value === 1 ? '' : 's'}`} className="cursor-pointer">
                                     <input type="radio" name="rating" value={value} checked={Number(rating) === value} onChange={() => setRating(String(value))} aria-label={`${value} out of 5 stars`} className="peer sr-only" />
-                                    <span aria-hidden="true" className={`inline-block rounded px-0.5 text-2xl leading-none transition peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-violet-400 ${value <= Number(rating) ? 'text-amber-400 drop-shadow-[0_1px_1px_rgba(180,83,9,0.4)]' : 'text-slate-200 hover:text-amber-300'}`}>★</span>
+                                    <FaStar aria-hidden="true" className={`h-6 w-6 rounded px-0.5 transition peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-violet-400 ${value <= Number(rating) ? 'text-amber-400 drop-shadow-[0_1px_1px_rgba(180,83,9,0.4)]' : 'text-slate-200 hover:text-amber-300'}`}/>
                                 </label>)}
                                 <span className="ml-auto border-l border-slate-100 pl-3 text-xs font-bold text-slate-500">{rating}/5</span>
                             </div>

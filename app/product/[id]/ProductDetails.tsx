@@ -8,6 +8,7 @@ import { useCart } from '../../(public)/components/CartProvider';
 import { Product } from '../../(public)/components/types/store';
 import { useBranding } from '../../(public)/components/BrandingProvider';
 import { normalizeProductMainCategory } from '../../../lib/product-categories';
+import { FaArrowLeft, FaCartShopping, FaHeart, FaMinus, FaPlus, FaThumbsUp } from 'react-icons/fa6';
 
 export default function ProductDetails({ product, relatedProducts = [] }: { product?: Product; relatedProducts?: Product[] }) {
   const [activeImage, setActiveImage] = useState(0);
@@ -55,7 +56,7 @@ export default function ProductDetails({ product, relatedProducts = [] }: { prod
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:py-12">
-      <Link href="/" className="mb-7 inline-flex text-sm font-semibold text-slate-500 hover:text-violet-700">← Back to {brand.companyName}</Link>
+      <Link href="/" className="mb-7 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-violet-700"><FaArrowLeft aria-hidden="true" className="h-3 w-3 text-violet-700"/> Back to {brand.companyName}</Link>
       <div className="grid gap-10 md:grid-cols-2">
         <div>
           <div className="overflow-hidden rounded-3xl bg-slate-100">
@@ -72,21 +73,21 @@ export default function ProductDetails({ product, relatedProducts = [] }: { prod
           <div className="mt-7 flex items-center gap-3">
             <label htmlFor="quantity" className="text-sm font-semibold text-slate-600">Quantity</label>
             <div className="flex items-center overflow-hidden rounded-xl border border-slate-200">
-              <button type="button" onClick={() => setQuantity(q => Math.max(1, q - 1))} className="px-4 py-2 text-lg">−</button>
+              <button type="button" aria-label="Decrease quantity" onClick={() => setQuantity(q => Math.max(1, q - 1))} className="grid h-10 w-10 place-items-center text-violet-700"><FaMinus aria-hidden="true" className="h-3.5 w-3.5"/></button>
               <span className="min-w-10 text-center font-bold">{quantity}</span>
-              <button type="button" onClick={() => setQuantity(q => q + 1)} className="px-4 py-2 text-lg">+</button>
+              <button type="button" aria-label="Increase quantity" onClick={() => setQuantity(q => q + 1)} className="grid h-10 w-10 place-items-center text-violet-700"><FaPlus aria-hidden="true" className="h-3.5 w-3.5"/></button>
             </div>
           </div>
 
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <button type="button" onClick={addCurrentToCart} className="rounded-xl bg-slate-950 px-5 py-4 font-bold text-white transition hover:bg-violet-700">Add to cart</button>
+            <button type="button" onClick={addCurrentToCart} className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-4 font-bold text-white transition hover:bg-violet-700"><FaCartShopping aria-hidden="true" className="h-4 w-4 text-violet-200"/> Add to cart</button>
             <button type="button" onClick={buyNow} className="rounded-xl bg-violet-600 px-5 py-4 font-bold text-white transition hover:bg-violet-700">Buy now</button>
           </div>
           <Link href="/cart" className="mt-3 block text-center text-sm font-semibold text-slate-500 hover:text-violet-700">View cart</Link>
 
           <div className="mt-8 flex flex-wrap gap-3">
-            <button onClick={toggleLike} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold">{liked ? '♥ Liked' : '♡ Like'}</button>
-            <button onClick={toggleWishlist} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold">{inWishlist ? '★ Saved' : '☆ Wishlist'}</button>
+            <button onClick={toggleLike} aria-pressed={liked} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold"><FaThumbsUp aria-hidden="true" className={`h-4 w-4 ${liked ? 'text-rose-600' : 'text-slate-400'}`}/>{liked ? 'Liked' : 'Like'}</button>
+            <button onClick={toggleWishlist} aria-pressed={inWishlist} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold"><FaHeart aria-hidden="true" className={`h-4 w-4 ${inWishlist ? 'text-rose-600' : 'text-slate-400'}`}/>{inWishlist ? 'Saved' : 'Wishlist'}</button>
           </div>
           <p className="mt-4 text-xs text-slate-400">WhatsApp checkout remains available from the checkout page.</p>
         </div>

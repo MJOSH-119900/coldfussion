@@ -4,6 +4,7 @@ import "./globals.css";
 import { CartProvider } from "./(public)/components/CartProvider";
 import { ToastProvider } from "./components/ToastProvider";
 import StorefrontShell from "./(public)/components/StorefrontShell";
+import SupabaseEgressTracker from "./(public)/components/SupabaseEgressTracker";
 import { BrandingProvider } from "./(public)/components/BrandingProvider";
 import { getBrandSettings } from "../lib/branding";
 
@@ -24,6 +25,6 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
     const brand = await getBrandSettings();
     return <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${manrope.variable} h-full antialiased`}>
-    <body className="min-h-full flex flex-col"><ToastProvider><CartProvider><BrandingProvider initialBrand={brand}><StorefrontShell />{children}</BrandingProvider></CartProvider></ToastProvider></body>
+    <body className="min-h-full flex flex-col"><ToastProvider><CartProvider><BrandingProvider initialBrand={brand}><SupabaseEgressTracker/><StorefrontShell />{children}</BrandingProvider></CartProvider></ToastProvider></body>
   </html>;
 }

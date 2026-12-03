@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { UpgradeAnnouncement as Announcement } from '../../../lib/announcements';
+import type { UpgradeAnnouncement as Announcement } from '../../../lib/upgrade-announcement-types';
+import { FaXmark } from 'react-icons/fa6';
 
 export default function UpgradeAnnouncement() {
     const [announcement, setAnnouncement] = useState<Announcement | null>(null);
@@ -37,10 +38,10 @@ export default function UpgradeAnnouncement() {
           <p className="font-black">{announcement.title}</p>
           <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{announcement.message}</p>
         </div>
-        <button type="button" aria-label="Dismiss announcement" onClick={() => {
+        <button type="button" aria-label="Dismiss announcement" title="Dismiss announcement" onClick={() => {
             sessionStorage.setItem('upgrade-announcement-dismissed', announcement.updated_at);
             setDismissed(true);
-        }} className="rounded-lg px-2 py-1 text-lg font-bold hover:bg-amber-100">×</button>
+        }} className="rounded-lg p-2 text-amber-800 hover:bg-amber-100"><FaXmark aria-hidden="true" className="h-4 w-4"/></button>
       </div>
     </aside>;
 }

@@ -26,7 +26,7 @@ export async function loginAction(email: string, password: string, expectedRole:
             (request.supabase_uid === authData.user?.id || request.email?.trim().toLowerCase() === normalizedEmail));
         await destroySession();
         if (application)
-            return { success: false, error: 'Your email is confirmed. Your vendor application is still awaiting admin approval.' };
+            return { success: false, error: 'Your vendor application is still under review. You can sign in after it is approved.' };
         return { success: false, error: 'Invalid credentials or inactive account.' };
     }
 

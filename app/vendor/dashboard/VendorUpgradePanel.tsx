@@ -11,8 +11,8 @@ type CategoryRequestDetail = { subcategory: string };
 
 const addonDescriptions: Record<string, string> = {
   extra_category: 'Unlock another product category. You can tell the admin which subcategory and brand you plan to list there.',
-  extra_brand: 'Add one brand inside a main category that is already unlocked for your store.',
-  extra_slots: 'Increase the number of products you can publish.',
+  extra_brand: 'Add one brand inside a main category that is already unlocked for your store. This does not add product slots.',
+  extra_slots: 'Add five product listing slots. This does not unlock a new category or brand.',
   extra_image_views: 'Increase the number of images you can add to product listings.',
   featured_boost: 'Promote one of your existing products in featured placements.',
 };
@@ -42,6 +42,10 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
   const categoryAddonLimit = addons.find(item => item.key === 'extra_category')?.quantity || 1;
   const unlockedCategories = data?.entitlements?.allowed_categories || [];
   const lockedCategoryOptions = PRODUCT_MAIN_CATEGORIES.filter(value => !unlockedCategories.includes(value));
+  const exampleCategory = category || unlockedCategories[0] || 'an unlocked main category';
+  const exampleBrand = exampleCategory === 'Electronics and Technology'
+    ? 'Samsung'
+    : exampleCategory === 'Fashion and Apparel' ? 'Nike' : 'a new brand';
   const planOrAddonDescription = selectedPlan
     ? `${selectedPlan.duration_days} days of vendor access, ${selectedPlan.max_products} product slots and up to ${selectedPlan.max_product_images} images per product.`
     : selectedAddon ? addonDescriptions[selectedAddon.key] : '';
@@ -139,6 +143,11 @@ export default function VendorUpgradePanel({ products, renewalOnly = false }: { 
       {selectedPlan && <p className="mt-1 text-sm font-bold text-violet-800">₦{selectedPlan.price.toLocaleString()} · {selectedPlan.duration_days} days · {selectedPlan.max_products} product slots</p>}
       {selectedAddon && <p className="mt-1 text-sm font-bold text-violet-800">₦{selectedAddon.price.toLocaleString()}{selectedAddon.duration_days ? ` · ${selectedAddon.duration_days} days` : ''}</p>}
       {planOrAddonDescription && <p className="mt-2 text-sm leading-6 text-slate-600">{planOrAddonDescription}</p>}
+      {(selectedType === 'extra_brand' || selectedType === 'extra_slots') && <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm leading-6 text-blue-900">
+        {selectedType === 'extra_brand'
+          ? `Example: In ${exampleCategory}, Extra brand can add ${brand.trim() || exampleBrand} as an approved brand. It does not add product slots; choose Extra product slots if you need room for more listings.`
+          : `Example: Extra product slots gives you ${selectedAddon?.quantity || 5} more listings using categories and brands already approved for your store. It does not add a brand; choose Extra brand to add one in an unlocked category.`}
+      </p>}
 
       {selectedType === 'extra_category' && <div className="mt-4 space-y-4">
         <div><p className="text-sm font-bold text-slate-800">Choose {categoryAddonLimit} category {categoryAddonLimit === 1 ? 'to unlock' : 'categories to unlock'}</p><p className="mt-1 text-xs leading-5 text-slate-500">Already unlocked categories are omitted. For each new category, tell the admin the subcategory you plan to sell and optionally your brand.</p></div>

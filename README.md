@@ -53,7 +53,9 @@ To clear admin/vendor credentials while preserving vendor profiles, applications
 
 ## Admin backups and upgrade announcements
 
-Admin → **Backups** downloads a ZIP containing the store's data and files under `public/uploads/`. Supabase Auth accounts and secrets are not included. Restore verifies file checksums and paths, then replaces current store data and uploads. Archives are limited to 100 MB compressed and 250 MB expanded.
+Admin → **Backups** downloads a ZIP containing store records, legacy files under `public/uploads/`, and files in the `store-assets`, `product-images`, and private vendor-verification Storage buckets. These archives can include sensitive verification documents; keep them secure. Supabase Auth accounts, deployment secrets, and database schema are not included. Restore verifies file checksums and paths, then replaces current store data and uploads. Archives are limited to 100 MB compressed and 250 MB expanded.
+
+The super-admin can use **Factory reset** under **Backups** to clear store records, settings, uploaded files, and all other Supabase Auth accounts while preserving the current super-admin login and database schema. A fresh full backup must be downloaded first, then the super-admin must type `WIPE`. The backup does not contain login accounts or deployment secrets, so deleted accounts cannot be restored from it.
 
 Admin → **Upgrade notice** publishes a text announcement in the storefront and vendor dashboard. It is an in-app notice only and does not send email or SMS.
 

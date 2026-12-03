@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getVendorNotificationsAction } from '../../(admin)/admin/actions';
 import { getStorefrontNotificationsAction } from './public-actions';
 import type { StoreNotification } from '../../../lib/notification-types';
+import { FaBell } from 'react-icons/fa6';
 
 export default function NotificationBell({ audience = 'customers' }: { audience?: 'customers' | 'vendors' }) {
     const [notifications, setNotifications] = useState<StoreNotification[]>([]);
@@ -57,8 +58,8 @@ export default function NotificationBell({ audience = 'customers' }: { audience?
     const unreadCount = notifications.filter(item => !readIds.includes(item.id)).length;
 
     return <div ref={containerRef} className="relative">
-        <button type="button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} aria-expanded={open} aria-controls="store-notification-panel" onClick={() => setOpen(current => !current)} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-violet-300 hover:text-violet-700">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><path strokeLinecap="round" strokeLinejoin="round" d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+        <button type="button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} title="Notifications" aria-expanded={open} aria-controls="store-notification-panel" onClick={() => setOpen(current => !current)} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-violet-700 shadow-sm transition hover:border-violet-300 hover:text-violet-900">
+            <FaBell aria-hidden="true" className="h-5 w-5"/>
             {unreadCount > 0 && <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-black text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
         </button>
         {open && <section id="store-notification-panel" aria-label="Notifications" className="absolute right-0 top-12 z-50 w-[min(92vw,24rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white text-left text-slate-900 shadow-2xl">

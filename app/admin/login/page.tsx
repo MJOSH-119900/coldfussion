@@ -7,6 +7,7 @@ import { adminLoginAction } from './actions';
 import { useToast } from '../../components/ToastProvider';
 import { useBranding } from '../../(public)/components/BrandingProvider';
 import PasswordInput from '../../components/PasswordInput';
+import { FaArrowLeft } from 'react-icons/fa6';
 
 export default function AdminLogin() {
     const [email, setEmail] = useState('');
@@ -58,7 +59,7 @@ export default function AdminLogin() {
             <h1 className="mt-3 max-w-sm text-3xl font-black leading-tight sm:text-4xl">Your store, all in one place.</h1>
             <p className="mt-4 max-w-sm text-sm leading-6 text-violet-100/85">Manage your storefront and keep your business moving with a secure administrator sign in.</p>
           </div>
-          <Link href="/" className="relative mt-8 w-fit text-sm font-semibold text-white/80 transition hover:text-white">← Back to store</Link>
+          <Link href="/" className="relative mt-8 inline-flex w-fit items-center gap-2 text-sm font-semibold text-white/80 transition hover:text-white"><FaArrowLeft aria-hidden="true" className="h-3 w-3 text-violet-300"/> Back to store</Link>
         </section>
 
         <section className="flex items-center p-7 sm:p-10 md:p-12">

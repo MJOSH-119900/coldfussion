@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { CustomerInquiry, ProductFeedback } from '../../../(public)/components/types/store';
 import { useToast } from '../../../components/ToastProvider';
 import { deleteProductFeedbackAction, getAdminCustomerContentAction, markCustomerInquiryReadAction, moderateProductFeedbackAction } from '../actions';
+import { FaArrowUpRightFromSquare, FaStar } from 'react-icons/fa6';
 
 type CustomerContent = { inquiries: CustomerInquiry[]; feedback: ProductFeedback[] };
 
@@ -115,7 +116,7 @@ export default function CustomerInboxManager({ onInboxCountChange }: { onInboxCo
                     {content.inquiries.map(item => <article key={item.id} className={`rounded-2xl border p-4 ${item.status === 'new' ? 'border-violet-200 bg-violet-50/50' : 'border-slate-200 bg-white'}`}>
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div><div className="flex flex-wrap items-center gap-2"><h3 className="font-black text-slate-900">{item.category.replace('_', ' ')}</h3>{item.status === 'new' && <span className="rounded-full bg-rose-100 px-2.5 py-1 text-[10px] font-bold uppercase text-rose-700">New</span>}</div><p className="mt-1 text-xs text-slate-500">Received {item.created_at.slice(0, 16).replace('T', ' ')} UTC</p></div>
-                            <div className="flex flex-wrap gap-2"><a href={`https://wa.me/${item.whatsapp}`} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700">Reply on WhatsApp ↗</a>{item.status === 'new' && <button type="button" disabled={isPending} onClick={() => markRead(item.id)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:border-violet-300 disabled:opacity-50">Mark read</button>}</div>
+                            <div className="flex flex-wrap gap-2"><a href={`https://wa.me/${item.whatsapp}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700">Reply on WhatsApp <FaArrowUpRightFromSquare aria-hidden="true" className="h-3 w-3 text-emerald-100"/></a>{item.status === 'new' && <button type="button" disabled={isPending} onClick={() => markRead(item.id)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:border-violet-300 disabled:opacity-50">Mark read</button>}</div>
                         </div>
                         <p className="mt-3 text-sm font-semibold text-slate-700">Customer WhatsApp: +{item.whatsapp}</p>
                         <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">{item.message}</p>
@@ -125,7 +126,7 @@ export default function CustomerInboxManager({ onInboxCountChange }: { onInboxCo
                     {content.feedback.map(item => <article key={item.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                         <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0"><Link href={`/product/${item.product_id}`} className="block truncate text-sm font-black text-violet-800 hover:underline">{item.product_title}</Link><p className="mt-1 truncate text-xs text-slate-500">{item.name} · {item.created_at.slice(0, 16).replace('T', ' ')} UTC</p></div>
-                            <span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700" aria-label={`${item.rating} out of 5 stars, ${item.status}`}>{'★'.repeat(item.rating)}{'☆'.repeat(5 - item.rating)} · {item.status}</span>
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700" aria-label={`${item.rating} out of 5 stars, ${item.status}`}><span className="inline-flex gap-0.5" aria-hidden="true">{Array.from({ length: 5 }, (_, index) => <FaStar key={index} className={`h-3 w-3 ${index < item.rating ? 'text-amber-400' : 'text-slate-200'}`}/>)}</span> · {item.status}</span>
                         </div>
                         <details className="group mt-2">
                             <summary className="cursor-pointer list-none text-sm leading-5 text-slate-700 marker:hidden">

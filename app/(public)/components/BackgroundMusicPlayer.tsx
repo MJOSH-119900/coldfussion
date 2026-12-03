@@ -1,5 +1,6 @@
 'use client';
 
+import { FaBackwardStep, FaChevronDown, FaForwardStep, FaMusic, FaPause, FaPlay, FaXmark } from 'react-icons/fa6';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBranding } from './BrandingProvider';
 
@@ -158,7 +159,7 @@ export default function BackgroundMusicPlayer({ visible = true }: { visible?: bo
         />
         {tracks.length > 0 && adminEnabled && <>
         {visible && musicPromoOpen && <aside role="dialog" aria-labelledby="music-promo-title" className="fixed bottom-24 left-3 right-3 z-40 rounded-2xl border border-violet-200 bg-white p-5 shadow-2xl sm:bottom-36 sm:left-auto sm:right-4 sm:w-[min(360px,calc(100vw-2rem))]">
-            <button type="button" onClick={() => setMusicPromoOpen(false)} aria-label="Close music suggestion" className="absolute right-3 top-3 rounded-full px-2 py-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</button>
+            <button type="button" onClick={() => setMusicPromoOpen(false)} aria-label="Close music suggestion" title="Close music suggestion" className="absolute right-3 top-3 rounded-full p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"><FaXmark aria-hidden="true" className="h-4 w-4"/></button>
             <p className="text-[10px] font-black uppercase tracking-[.2em] text-violet-600">{brand.companyName} sounds</p>
             <h2 id="music-promo-title" className="mt-2 pr-5 text-lg font-black leading-snug text-slate-950">Spice up your shopping experience with our background music</h2>
             <p className="mt-2 text-xs leading-5 text-slate-500">A playlist is ready while you browse. Press play to start listening.</p>
@@ -176,11 +177,7 @@ export default function BackgroundMusicPlayer({ visible = true }: { visible?: bo
                     title="Show music player"
                     className="inline-flex h-12 items-center gap-2 rounded-full border border-slate-700 bg-slate-950 px-4 text-sm font-bold text-white shadow-xl transition hover:-translate-y-0.5 hover:bg-violet-700 focus:outline-none focus:ring-4 focus:ring-violet-300"
                 >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 18V5l12-2v13" />
-                        <circle cx="6" cy="18" r="3" />
-                        <circle cx="18" cy="16" r="3" />
-                    </svg>
+                    <FaMusic aria-hidden="true" className="h-5 w-5 text-fuchsia-300"/>
                     <span>Music</span>
                     {playing && <span aria-label="Playing" className="h-2 w-2 rounded-full bg-emerald-400" />}
                 </button>
@@ -192,7 +189,9 @@ export default function BackgroundMusicPlayer({ visible = true }: { visible?: bo
                         aria-label={playing ? 'Pause background music' : 'Play background music'}
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-950 text-sm font-black text-white hover:bg-violet-700"
                     >
-                        {playing ? 'Ⅱ' : '▶'}
+                        {playing
+                            ? <FaPause aria-hidden="true" className="h-4 w-4 text-fuchsia-300"/>
+                            : <FaPlay aria-hidden="true" className="h-4 w-4 text-emerald-300"/>}
                     </button>
 
                     <div className="min-w-0 flex-1">
@@ -218,10 +217,10 @@ export default function BackgroundMusicPlayer({ visible = true }: { visible?: bo
                         onClick={() => setMinimized(true)}
                         aria-label="Minimize music player"
                         title="Minimize music player"
-                        className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
                     >
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14" /></svg>
-                        <span>Minimize</span>
+                        <FaChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-violet-700"/>
+                        <span className="sr-only">Minimize</span>
                     </button>
                 </div>
 
@@ -232,7 +231,7 @@ export default function BackgroundMusicPlayer({ visible = true }: { visible?: bo
                         className="rounded-md px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100"
                         aria-label="Previous song"
                     >
-                        ‹
+                        <FaBackwardStep aria-hidden="true" className="h-4 w-4 text-violet-700"/>
                     </button>
                     <button
                         type="button"
@@ -240,7 +239,7 @@ export default function BackgroundMusicPlayer({ visible = true }: { visible?: bo
                         className="rounded-md px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100"
                         aria-label="Next song"
                     >
-                        ›
+                        <FaForwardStep aria-hidden="true" className="h-4 w-4 text-violet-700"/>
                     </button>
                     <span className="text-[10px] font-semibold text-slate-400">Volume</span>
                     <input

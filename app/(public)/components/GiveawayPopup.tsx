@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Product } from './types/store';
+import { FaArrowRight, FaXmark } from 'react-icons/fa6';
 
 const SEEN_KEY = 'fussion_giveaway_popup_seen';
 
@@ -35,7 +36,7 @@ export default function GiveawayPopup({ products }: { products: Product[] }) {
         <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-sm">
             <section role="dialog" aria-modal="true" aria-labelledby="giveaway-popup-title" className="relative w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-2xl">
                 <div className="bg-gradient-to-r from-slate-950 via-violet-950 to-emerald-800 px-6 py-7 text-white sm:px-8">
-                    <button type="button" onClick={() => setOpen(false)} aria-label="Close giveaway announcements" className="absolute right-4 top-4 rounded-full bg-white/15 px-3 py-1 text-lg text-white hover:bg-white/25">×</button>
+                    <button type="button" onClick={() => setOpen(false)} aria-label="Close giveaway announcements" title="Close giveaway announcements" className="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"><FaXmark aria-hidden="true" className="h-4 w-4"/></button>
                     <p className="text-xs font-black uppercase tracking-[.25em] text-emerald-300">Limited-time highlights</p>
                     <h2 id="giveaway-popup-title" className="mt-2 text-3xl font-black sm:text-4xl">Giveaway drops</h2>
                     <p className="mt-2 max-w-lg text-sm leading-6 text-slate-200">A little something special is waiting. Explore the current giveaways while they last.</p>
@@ -56,7 +57,7 @@ export default function GiveawayPopup({ products }: { products: Product[] }) {
                                 <span className="mt-1 block font-black text-slate-950">{product.title}</span>
                                 <span className="mt-1 block line-clamp-2 text-sm text-slate-600">{product.giveaway_announcement || `${product.title} is currently featured as a giveaway.`}</span>
                             </span>
-                            <span className="shrink-0 text-sm font-bold text-violet-700">View →</span>
+                            <span className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-violet-700">View <FaArrowRight aria-hidden="true" className="h-3 w-3"/></span>
                         </Link>
                     ))}
                 </div>

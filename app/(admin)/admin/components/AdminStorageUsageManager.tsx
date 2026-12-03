@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getAdminStorageUsageAction } from '../actions';
 
 type Usage = Awaited<ReturnType<typeof getAdminStorageUsageAction>>;
+const EGRESS_REFERENCE_BYTES = 5 * 1024 ** 3;
 
 function formatBytes(bytes: number) {
     if (!Number.isFinite(bytes) || bytes < 0) return 'Unavailable';
@@ -50,6 +51,17 @@ export default function AdminStorageUsageManager() {
                 <article className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-bold uppercase tracking-wide text-slate-500">All Storage files</p><p className="mt-2 text-2xl font-black text-slate-950">{formatBytes(usage.storageSizeBytes)}</p><p className="mt-1 text-xs text-slate-500">{usage.storageObjects.toLocaleString()} stored files across buckets</p></article>
                 <article className="rounded-xl border border-violet-200 bg-violet-50 p-4"><p className="text-xs font-bold uppercase tracking-wide text-violet-700">Product images</p><p className="mt-2 text-2xl font-black text-violet-950">{formatBytes(usage.productImageSizeBytes)}</p><p className="mt-1 text-xs text-violet-800">{usage.productImageObjects.toLocaleString()} files in the product-images bucket</p></article>
             </div>
+            <article className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div><h3 className="font-bold text-sky-950">Estimated Supabase egress · {usage.egressEstimate.period}</h3><p className="mt-1 text-xs text-sky-800">Browser-observed Supabase response bodies, compared with a 5 GB reference</p></div>
+                    <p className="text-lg font-black text-sky-950">{formatBytes(usage.egressEstimate.bytes)} <span className="text-sm font-semibold text-sky-700">/ 5 GB</span></p>
+                </div>
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-sky-100" role="progressbar" aria-label="Estimated egress relative to 5 GB reference" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(usage.egressEstimate.bytes / EGRESS_REFERENCE_BYTES * 100))}>
+                    <div className="h-full rounded-full bg-sky-600" style={{ width: `${Math.min(100, usage.egressEstimate.bytes / EGRESS_REFERENCE_BYTES * 100)}%` }} />
+                </div>
+                <p className="mt-2 text-xs text-sky-800">{usage.egressEstimate.measuredResponses.toLocaleString()} responses measured · {usage.egressEstimate.unreadableResponses.toLocaleString()} requests with unavailable or ambiguous sizes · {usage.egressEstimate.trackedDays} days recorded this month</p>
+                <p className="mt-3 text-xs leading-5 text-sky-900">This client-reported app-side estimate is not billing data and can be spoofed. Browser cache, cross-origin timing restrictions, and other Supabase traffic limit coverage; it cannot distinguish Supabase CDN cached from uncached egress. Use the Supabase organization Usage page for official totals.</p>
+            </article>
             <p className="mt-4 text-xs text-slate-500">Last checked {new Date(usage.checkedAt).toLocaleString()} · Values are current usage estimates from database and Storage metadata; check Supabase billing/usage for official quota accounting.</p>
         </>}
     </section>;

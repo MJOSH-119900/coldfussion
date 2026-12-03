@@ -5,7 +5,7 @@ import { getBrandSettings } from '../../../lib/branding';
 import { submitCustomerInquiry, submitProductFeedback } from '../../../lib/customer-content';
 import { isVendorSubscriptionActive } from '../../../lib/vendor-onboarding';
 import { createSupabaseServerClient } from '../../../server/supabase';
-import type { StoreNotification } from '../../../lib/notification-types';
+import { isNotificationActive, type StoreNotification } from '../../../lib/notification-types';
 import { productSearchGroups } from '../../../lib/product-categories';
 import { normalizeLatestProducts } from '../../../lib/latest-products';
 import { ADMIN_STORE_VENDOR_ID } from '../../../lib/latest-products';
@@ -13,7 +13,7 @@ import { ADMIN_STORE_VENDOR_ID } from '../../../lib/latest-products';
 export async function getStorefrontNotificationsAction(): Promise<StoreNotification[]> {
     const settings = await readJson<Record<string, unknown>>('site_settings.json', {});
     return (Array.isArray(settings.store_notifications) ? settings.store_notifications as StoreNotification[] : [])
-        .filter(item => item.audience === 'customers' || item.audience === 'all');
+        .filter(item => (item.audience === 'customers' || item.audience === 'all') && isNotificationActive(item));
 }
 
 export type FairProductFilters = {

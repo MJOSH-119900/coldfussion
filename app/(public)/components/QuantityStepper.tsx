@@ -1,3 +1,5 @@
+import { FaMinus, FaPlus } from 'react-icons/fa6';
+
 type QuantityStepperProps = {
   value: number;
   onDecrease: () => void;
@@ -30,9 +32,7 @@ export default function QuantityStepper({
         disabled={decreaseDisabled}
         className={`${buttonSize} grid place-items-center rounded-full text-slate-600 transition hover:bg-violet-50 hover:text-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40`}
       >
-        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="1.8">
-          <path d="M4 10h12" strokeLinecap="round" />
-        </svg>
+        <FaMinus aria-hidden="true" className="h-3.5 w-3.5 text-violet-700"/>
       </button>
       <output aria-live="polite" className="min-w-10 select-none text-center text-sm font-black tabular-nums text-slate-950">
         {value}
@@ -44,9 +44,7 @@ export default function QuantityStepper({
         disabled={increaseDisabled}
         className={`${buttonSize} grid place-items-center rounded-full bg-violet-700 text-white shadow-sm transition hover:bg-violet-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none`}
       >
-        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="1.8">
-          <path d="M4 10h12M10 4v12" strokeLinecap="round" />
-        </svg>
+        <FaPlus aria-hidden="true" className="h-3.5 w-3.5"/>
       </button>
     </div>
   );

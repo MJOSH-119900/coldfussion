@@ -7,9 +7,9 @@ export type VendorDocumentFile = {
     extension: string;
 };
 
-export async function validateVendorDocumentFile(value: FormDataEntryValue | null): Promise<VendorDocumentFile> {
-    if (!(value instanceof File) || value.size === 0) throw new Error('Choose a verification document and payment receipt.');
-    if (value.size > MAX_VENDOR_DOCUMENT_BYTES) throw new Error('Each verification document and payment receipt must be 1 MB or smaller.');
+export async function validateVendorDocumentFile(value: FormDataEntryValue | null, label = 'verification document'): Promise<VendorDocumentFile> {
+    if (!(value instanceof File) || value.size === 0) throw new Error(`Choose a ${label} file.`);
+    if (value.size > MAX_VENDOR_DOCUMENT_BYTES) throw new Error(`The ${label} must be 1 MB or smaller.`);
     const bytes = Buffer.from(await value.arrayBuffer());
     const extension = path.extname(value.name).toLowerCase();
     const isPdf = bytes.subarray(0, 5).toString('ascii') === '%PDF-';
@@ -20,5 +20,5 @@ export async function validateVendorDocumentFile(value: FormDataEntryValue | nul
     if (isJpeg && ['.jpg', '.jpeg'].includes(extension)) return { bytes, contentType: 'image/jpeg', extension };
     if (isPng && extension === '.png') return { bytes, contentType: 'image/png', extension };
     if (isWebp && extension === '.webp') return { bytes, contentType: 'image/webp', extension };
-    throw new Error('Use a valid PDF, JPG, PNG, or WEBP document.');
+    throw new Error(`Use a valid PDF, JPG, PNG, or WEBP file for the ${label}.`);
 }

@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { getVendorApplicationSettingsAction, registerVendorAction, requestVendorWhatsAppSetupLinkAction } from '../../(admin)/admin/actions';
 import { useToast } from '../../components/ToastProvider';
@@ -12,6 +11,7 @@ import { DEFAULT_VENDOR_ONBOARDING_SETTINGS, type VendorOnboardingSettings } fro
 import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
 import { getUploadLimitsAction } from '../../upload-settings/actions';
 import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../../../lib/upload-limits';
+import { FaArrowUpRightFromSquare, FaCheck } from 'react-icons/fa6';
 
 const businessFields = [
     { name: 'username', label: 'Username', type: 'text', placeholder: 'Choose a seller name', autoComplete: 'username' },
@@ -26,18 +26,17 @@ const businessFields = [
 const fieldClass = 'mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-100';
 
 export default function VendorRegister() {
-    const router = useRouter();
     const { notify } = useToast();
     const { brand } = useBranding();
     const [pending, setPending] = useState(false);
+    const [step, setStep] = useState(1);
     const [done, setDone] = useState(false);
     const [error, setError] = useState('');
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [whatsappUrl, setWhatsappUrl] = useState('');
     const [requestId, setRequestId] = useState('');
-    const [whatsappSettingsUnavailable, setWhatsappSettingsUnavailable] = useState(false);
     const [invitationSent, setInvitationSent] = useState(false);
     const [setupLink, setSetupLink] = useState('');
-    const [setupCountdown, setSetupCountdown] = useState(10);
     const [applicationEmail, setApplicationEmail] = useState('');
     const [requestingSetupLink, setRequestingSetupLink] = useState(false);
     const [setupRequestMessage, setSetupRequestMessage] = useState('');
@@ -46,38 +45,20 @@ export default function VendorRegister() {
     const [logoStatus, setLogoStatus] = useState('');
     const [onboardingSettings, setOnboardingSettings] = useState<VendorOnboardingSettings>(DEFAULT_VENDOR_ONBOARDING_SETTINGS);
     const [settingsLoaded, setSettingsLoaded] = useState(false);
-    const [emailNotificationsEnabled, setEmailNotificationsEnabled] = useState(true);
+    const [settingsError, setSettingsError] = useState(false);
     const [mainCategory, setMainCategory] = useState('');
     const [subcategory, setSubcategory] = useState('');
     const subcategories = getProductSubcategories(mainCategory);
-
-    useEffect(() => {
-        if (!setupLink) return;
-        const timer = window.setInterval(() => setSetupCountdown(value => {
-            if (value <= 1) {
-                window.clearInterval(timer);
-                const destination = new URL(setupLink, window.location.origin);
-                if (destination.origin === window.location.origin) {
-                    router.push(`${destination.pathname}${destination.search}${destination.hash}`);
-                } else {
-                    window.location.assign(destination.toString());
-                }
-                return 0;
-            }
-            return value - 1;
-        }), 1000);
-        return () => window.clearInterval(timer);
-    }, [setupLink, router]);
 
     useEffect(() => {
         let active = true;
         void getVendorApplicationSettingsAction().then(settings => {
             if (active) {
                 setOnboardingSettings(settings);
-                setEmailNotificationsEnabled(settings.email_notifications_enabled !== false);
             }
         }).catch(error => {
             console.error('Could not load vendor application instructions:', error);
+            setSettingsError(true);
         }).finally(() => {
             if (active) setSettingsLoaded(true);
         });
@@ -86,33 +67,78 @@ export default function VendorRegister() {
 
     useEffect(() => { void getUploadLimitsAction().then(setUploadLimits).catch(() => undefined); }, []);
 
+    function fieldErrorText(name: string) {
+        return fieldErrors[name]
+            ? <span id={`${name}-error`} role="alert" className="mt-1 block text-xs font-semibold leading-5 text-red-700">{fieldErrors[name]}</span>
+            : null;
+    }
+
+    function continueToPayment() {
+        setError('');
+        setFieldErrors({});
+        const form = document.getElementById('vendor-registration-form') as HTMLFormElement | null;
+        const section = document.getElementById('seller-business-section');
+        const invalid = section?.querySelector(':invalid') as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+        if (invalid) {
+            invalid.focus();
+            invalid.reportValidity();
+            return;
+        }
+        const values = form ? new FormData(form) : new FormData();
+        const emailUsername = String(values.get('email_username') || '').trim().toLowerCase();
+        const confirmEmailUsername = String(values.get('confirm_email_username') || '').trim().toLowerCase();
+        if (emailUsername !== confirmEmailUsername) {
+            setFieldErrors({ confirm_email_username: 'These names do not match. Re-enter the same name before @gmail.com.' });
+            const confirmation = form?.elements.namedItem('confirm_email_username');
+            if (confirmation instanceof HTMLElement) confirmation.focus();
+            return;
+        }
+        setStep(2);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        const invalidPaymentField = document.getElementById('seller-payment-section')?.querySelector(':invalid') as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+        if (invalidPaymentField) {
+            invalidPaymentField.focus();
+            invalidPaymentField.reportValidity();
+            return;
+        }
         setPending(true);
         setError('');
+        setFieldErrors({});
         const form = event.currentTarget;
         try {
             const result = await registerVendorAction(new FormData(form));
             if (!result.success) {
                 const message = result.error || 'Registration failed.';
-                setError(message);
-                notify('error', message, message.toLowerCase().includes('account already exists') ? 'Account already exists' : 'Vendor registration');
+                if (result.field) {
+                    setFieldErrors({ [result.field]: message });
+                    setStep(result.field === 'payment_receipt' ? 2 : 1);
+                    requestAnimationFrame(() => {
+                        const field = form.elements.namedItem(result.field!);
+                        if (field instanceof HTMLElement) field.focus();
+                    });
+                } else if (result.applicationSaved) {
+                    setError('Your application has been saved, but account setup could not be completed. Please contact the store support team; do not submit another application.');
+                } else {
+                    setError(`We could not submit your application: ${message}`);
+                }
                 return;
             }
             setDone(true);
             setRequestId(result.requestId || '');
             setWhatsappUrl(result.whatsappUrl || '');
-            setWhatsappSettingsUnavailable(Boolean(result.whatsappSettingsUnavailable));
             setInvitationSent(Boolean(result.invitationSent));
             setSetupLink(result.setupLink || '');
-            setSetupCountdown(10);
             setApplicationEmail(`${String(new FormData(form).get('email_username') || '').trim()}@gmail.com`);
-            notify('success', 'Your seller application is waiting for admin approval.', 'Application submitted');
+            setStep(3);
+            notify('success', 'Your seller application has been received.', 'Application submitted');
         }
         catch (err) {
-            const message = err instanceof Error ? err.message : 'Could not submit your application.';
-            setError(message);
-            notify('error', message, 'Vendor registration');
+            console.error('Could not complete vendor registration:', err);
+            setError('We could not complete your application right now. Please try again or contact the store support team.');
         }
         finally {
             setPending(false);
@@ -139,61 +165,78 @@ export default function VendorRegister() {
             </div>
             <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">Grow your business with {brand.companyName}.</h1>
             <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">Submit your business details and verification documents. We aim to review applications within 24 hours on workdays. Your vendor account is enabled after admin approval.</p>
-            <div className="mt-6 flex flex-wrap gap-3 text-xs font-semibold text-slate-600">
-              <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-2">01&nbsp; Business details</span>
-              <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-2">02&nbsp; Account security</span>
-              <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-2">03&nbsp; Admin review</span>
+            <div aria-label="Vendor application steps" className="mt-6 flex flex-wrap gap-2 text-xs font-semibold">
+              {[
+                { number: '01', label: 'Register', active: !done && step === 1 },
+                { number: '02', label: 'Payment', active: !done && step === 2 },
+                { number: '03', label: 'Set up & wait for approval', active: done },
+                { number: '04', label: 'Sign in after approval', active: false },
+              ].map(item => <span key={item.number} aria-current={item.active ? 'step' : undefined} className={`rounded-full border px-3 py-2 ${item.active ? 'border-violet-300 bg-violet-100 text-violet-900' : 'border-slate-200 bg-white/80 text-slate-600'}`}>{item.number}&nbsp; {item.label}</span>)}
             </div>
           </div>
 
           <div className="px-6 py-7 sm:px-10 sm:py-9">
             {done ? <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 sm:p-8">
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 text-xl font-black text-emerald-700" aria-hidden="true">✓</span>
+              <span aria-hidden="true" className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><FaCheck className="h-5 w-5"/></span>
               <h2 className="mt-4 text-2xl font-black text-emerald-950">Application received</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-900">Your application {requestId ? `(${requestId}) ` : ''}is saved and pending administrator review. {setupLink ? 'Email is disabled. Use your private one-time setup link to create a password; dashboard access starts after approval.' : invitationSent ? 'We sent a secure account setup link to your email. You can set your password now; dashboard access starts after approval.' : 'The setup email could not be sent yet. Your application is saved for the admin, who can approve it and retry the invitation. You do not need to apply again.'}</p>
-              {setupLink && <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4"><p role="status" className="font-bold text-amber-950">Opening your one-time setup link in {setupCountdown} seconds…</p><p className="mt-1 text-sm text-amber-900">This secure link expires in 24 hours and can only be used once.</p><a href={setupLink} className="mt-2 block break-all text-sm font-semibold text-violet-800 underline">{setupLink}</a></div>}
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-900">Your application {requestId ? `(${requestId}) ` : ''}has been received. The administrator will review your business documents and payment, if required. {setupLink ? 'Use the private setup link below to create your password. Sign in after your application is approved.' : invitationSent ? 'Use the secure password setup link sent to the Gmail address you provided. Sign in after your application is approved.' : 'Account setup instructions will be provided after your application is reviewed. Sign in once it has been approved.'}</p>
+              {setupLink && <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4"><p className="font-bold text-amber-950">Set up your password</p><p className="mt-1 text-sm text-amber-900">This private setup link expires in 24 hours and can only be used once.</p><a href={setupLink} className="mt-3 inline-flex rounded-lg bg-violet-700 px-4 py-2.5 text-sm font-bold text-white">Continue to password setup</a></div>}
               {whatsappUrl
-                ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-200">Share application on WhatsApp ↗</a>
-                : <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{whatsappSettingsUnavailable ? 'Your application is saved, but admin WhatsApp settings could not be loaded. Contact the store administrator to share your application.' : 'Admin WhatsApp is not configured. Your application is saved and visible to the administrator.'}</p>}
+                ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-200">Share application on WhatsApp <FaArrowUpRightFromSquare aria-hidden="true" className="h-3.5 w-3.5 text-emerald-100"/></a>
+                : null}
               <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
-                <h3 className="font-bold text-slate-900">Can’t use the setup email link?</h3>
-                <p className="mt-1 text-sm leading-6 text-slate-600">Request a one-time WhatsApp setup link. The request is recorded for the admin to review; an admin must verify your application and generate the link. The email option remains available too.</p>
+                <h3 className="font-bold text-slate-900">Need help setting up your account?</h3>
+                <p className="mt-1 text-sm leading-6 text-slate-600">Request help with a secure one-time password setup link.</p>
                 <button type="button" disabled={requestingSetupLink || !requestId} onClick={async () => {
                   setRequestingSetupLink(true);
                   setSetupRequestMessage('');
                   try {
                     const result = await requestVendorWhatsAppSetupLinkAction(requestId, applicationEmail);
-                    if (!result.success) throw new Error(result.error || 'Could not record the setup link request.');
+                    if (!result.success) throw new Error('We could not record your request. Please try again.');
                     setSetupRequestWhatsappUrl(result.whatsappUrl || '');
-                    setSetupRequestMessage(result.whatsappUrl ? 'Request recorded. Send the prepared WhatsApp message so the admin can verify and respond.' : 'Your request is recorded for the admin. Admin WhatsApp is not configured, so please use the store’s support contact as well.');
-                  } catch (error) {
-                    setSetupRequestMessage(error instanceof Error ? error.message : 'Could not record the setup link request.');
+                    setSetupRequestMessage(result.whatsappUrl ? 'Your request is ready. Send the message to request account setup help.' : 'Your request has been recorded. Please contact the store support team for help.');
+                  } catch {
+                    setSetupRequestMessage('We could not record your request. Please try again or contact the store support team.');
                   } finally {
                     setRequestingSetupLink(false);
                   }
-                }} className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 disabled:opacity-50">{requestingSetupLink ? 'Recording request…' : 'Request one-time setup link'}</button>
+                }} className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 disabled:opacity-50">{requestingSetupLink ? 'Recording request…' : 'Request password setup help'}</button>
                 {setupRequestMessage && <p role="status" className="mt-3 text-sm text-slate-700">{setupRequestMessage}</p>}
-                {setupRequestWhatsappUrl && <a href={setupRequestWhatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">Send request on WhatsApp ↗</a>}
+                {setupRequestWhatsappUrl && <a href={setupRequestWhatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800">Send request on WhatsApp <FaArrowUpRightFromSquare aria-hidden="true" className="h-3 w-3 text-emerald-100"/></a>}
               </div>
               <div><BackToStorefrontLink className="mt-6"/></div>
-            </div> : <form encType="multipart/form-data" onSubmit={submit} className="space-y-9">
+            </div> : <form id="vendor-registration-form" encType="multipart/form-data" noValidate onChange={event => {
+              const target = event.target;
+              if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) return;
+              if (target.name && fieldErrors[target.name]) setFieldErrors(current => {
+                const next = { ...current };
+                delete next[target.name];
+                return next;
+              });
+              if (error) setError('');
+            }} onSubmit={submit} className="space-y-9">
+              {settingsError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">We could not load the registration and payment details. Reload this page before continuing.</p>}
+              {settingsError && <button type="button" onClick={() => window.location.reload()} className="w-full rounded-xl border border-slate-300 bg-white py-3 font-bold text-slate-700 hover:bg-slate-50">Reload registration</button>}
+              {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
+              <div id="seller-business-section" className={step === 1 ? 'space-y-9' : 'hidden'}>
               <section aria-labelledby="seller-business-heading">
                 <div className="mb-5">
                   <h2 id="seller-business-heading" className="text-lg font-black text-slate-900">Business details</h2>
                   <p className="mt-1 text-sm text-slate-500">Use accurate contact details so the admin can review your application.</p>
                 </div>
                 <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-                  {businessFields.filter(field => field.name !== 'confirm_email_username' || !emailNotificationsEnabled).map(field => <label key={field.name} className="block text-sm font-bold text-slate-700">
+                  {businessFields.map(field => <label key={field.name} className="block text-sm font-bold text-slate-700">
                     {field.label}
                     {field.name === 'email_username' || field.name === 'confirm_email_username'
-                      ? <><div className="mt-2 flex overflow-hidden rounded-xl border border-slate-200 bg-slate-50 focus-within:border-violet-500 focus-within:ring-4 focus-within:ring-violet-100"><input required name={field.name} type="text" minLength={6} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9.]{4,28}[A-Za-z0-9]" title="Use 6 to 30 Gmail username characters: letters, numbers, and periods. Do not use consecutive periods." placeholder={field.placeholder} autoComplete={field.autoComplete} className="min-w-0 flex-1 bg-transparent px-4 py-3 text-slate-900 outline-none placeholder:text-slate-400"/><span className="flex items-center border-l border-slate-200 bg-violet-50 px-3 text-sm font-bold text-violet-800">@gmail.com</span></div>{field.name === 'email_username' && !emailNotificationsEnabled && <span className="mt-1 block text-xs font-normal leading-5 text-amber-800">Email messages are paused. Enter a Gmail inbox you can access. Re-entering the username catches typos but cannot confirm inbox ownership.</span>}</>
-                      : <input required name={field.name} type={field.type} placeholder={field.placeholder} autoComplete={field.autoComplete} className={fieldClass}/>}
+                      ? <><div className={`mt-2 flex overflow-hidden rounded-xl border bg-slate-50 focus-within:border-violet-500 focus-within:ring-4 focus-within:ring-violet-100 ${fieldErrors[field.name] ? 'border-red-400' : 'border-slate-200'}`}><input required name={field.name} type="text" minLength={6} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9.]{4,28}[A-Za-z0-9]" title="Use 6 to 30 Gmail username characters: letters, numbers, and periods. Do not use consecutive periods." placeholder={field.placeholder} autoComplete={field.autoComplete} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className="min-w-0 flex-1 bg-transparent px-4 py-3 text-slate-900 outline-none placeholder:text-slate-400"/><span className="flex items-center border-l border-slate-200 bg-violet-50 px-3 text-sm font-bold text-violet-800">@gmail.com</span></div>{field.name === 'email_username' && <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">Enter only the name before @gmail.com. Re-enter it below to catch typing mistakes.</span>}{fieldErrorText(field.name)}</>
+                      : <><input required name={field.name} type={field.type} placeholder={field.placeholder} autoComplete={field.autoComplete} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className={`${fieldClass} ${fieldErrors[field.name] ? 'border-red-400' : ''}`}/>{fieldErrorText(field.name)}</>}
                   </label>)}
                 </div>
                 <label className="mt-5 block text-sm font-bold text-slate-700">
                   Business description
-                  <textarea required name="business_description" rows={4} placeholder="What do you sell, and what should customers know about your business?" className={`${fieldClass} resize-y`}/>
+                  <textarea required name="business_description" rows={4} placeholder="What do you sell, and what should customers know about your business?" aria-invalid={Boolean(fieldErrors.business_description)} aria-describedby={fieldErrors.business_description ? 'business_description-error' : undefined} className={`${fieldClass} resize-y ${fieldErrors.business_description ? 'border-red-400' : ''}`}/>
                   <span className="mt-1.5 block text-xs font-normal text-slate-500">A clear description helps us understand your products and business.</span>
+                  {fieldErrorText('business_description')}
                 </label>
                 <div className="mt-5 rounded-2xl border border-violet-100 bg-violet-50/60 p-4 sm:p-5">
                   <h3 className="text-sm font-black text-slate-900">Your first product category</h3>
@@ -201,61 +244,52 @@ export default function VendorRegister() {
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     <label className="block text-sm font-bold text-slate-700">
                       Main category
-                      <select required name="product_main_category" value={mainCategory} onChange={event => { setMainCategory(event.target.value); setSubcategory(''); }} className={fieldClass}>
+                      <select required name="product_main_category" value={mainCategory} onChange={event => { setMainCategory(event.target.value); setSubcategory(''); }} aria-invalid={Boolean(fieldErrors.product_main_category)} aria-describedby={fieldErrors.product_main_category ? 'product_main_category-error' : undefined} className={`${fieldClass} ${fieldErrors.product_main_category ? 'border-red-400' : ''}`}>
                         <option value="" disabled>Select a main category</option>
                         {PRODUCT_MAIN_CATEGORIES.map(value => <option key={value} value={value}>{value}</option>)}
                       </select>
+                      {fieldErrorText('product_main_category')}
                     </label>
                     <label className="block text-sm font-bold text-slate-700">
                       Subcategory
-                      <select required name="product_subcategory" value={subcategory} onChange={event => setSubcategory(event.target.value)} disabled={!mainCategory} className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}>
+                      <select required name="product_subcategory" value={subcategory} onChange={event => setSubcategory(event.target.value)} disabled={!mainCategory} aria-invalid={Boolean(fieldErrors.product_subcategory)} aria-describedby={fieldErrors.product_subcategory ? 'product_subcategory-error' : undefined} className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60 ${fieldErrors.product_subcategory ? 'border-red-400' : ''}`}>
                         <option value="" disabled>Select a subcategory</option>
                         {subcategories.map(value => <option key={value} value={value}>{value}</option>)}
                       </select>
+                      {fieldErrorText('product_subcategory')}
                     </label>
                     {subcategory === 'Other' && <label className="block text-sm font-bold text-slate-700 sm:col-span-2">
                       Specify the product or subcategory
                       <input required maxLength={100} name="product_subcategory_custom" placeholder="For example, handmade baskets" className={fieldClass}/>
+                      {fieldErrorText('product_subcategory_custom')}
                     </label>}
                     <label className="block text-sm font-bold text-slate-700 sm:col-span-2">
                       First brand
-                      <input required maxLength={80} name="requested_brand" placeholder="Brand name (or Unbranded)" className={fieldClass}/>
+                      <input required maxLength={80} name="requested_brand" placeholder="Brand name (or Unbranded)" aria-invalid={Boolean(fieldErrors.requested_brand)} aria-describedby={fieldErrors.requested_brand ? 'requested_brand-error' : undefined} className={`${fieldClass} ${fieldErrors.requested_brand ? 'border-red-400' : ''}`}/>
+                      {fieldErrorText('requested_brand')}
                     </label>
                   </div>
                 </div>
               </section>
 
-              <section aria-labelledby="seller-verification-heading" className="border-t border-slate-100 pt-8">
+              <section aria-labelledby="seller-verification-heading" className={`border-t border-slate-100 pt-8 ${step === 1 ? '' : 'hidden'}`}>
                 <h2 id="seller-verification-heading" className="text-lg font-black text-slate-900">Business verification</h2>
-                <p className="mt-1 text-sm text-slate-500">Upload one CAC certificate or NIN document. Files are private and only available to admins reviewing your application.</p>
+                <p className="mt-1 text-sm leading-6 text-slate-600">Upload one valid CAC certificate or NIN document that matches the document type you select. Use a clear, complete, readable image or PDF with no blur, glare, or cut-off details. The document is used to verify your business and identity for approval and is only shared with administrators reviewing your application.</p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <label className="block text-sm font-bold text-slate-700">Document type
-                    <select required name="verification_doc_type" defaultValue="" className={fieldClass}>
+                    <select required name="verification_doc_type" defaultValue="" aria-invalid={Boolean(fieldErrors.verification_doc_type)} aria-describedby={fieldErrors.verification_doc_type ? 'verification_doc_type-error' : undefined} className={`${fieldClass} ${fieldErrors.verification_doc_type ? 'border-red-400' : ''}`}>
                       <option value="" disabled>Select CAC or NIN</option>
                       <option value="CAC">CAC certificate</option>
                       <option value="NIN">NIN document</option>
                     </select>
+                    {fieldErrorText('verification_doc_type')}
                   </label>
                   <label className="block text-sm font-bold text-slate-700">Verification file
-                    <input required name="verification_document" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" className={fieldClass}/>
+                    <input required name="verification_document" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-invalid={Boolean(fieldErrors.verification_document)} aria-describedby={fieldErrors.verification_document ? 'verification_document-error' : undefined} className={`${fieldClass} ${fieldErrors.verification_document ? 'border-red-400' : ''}`}/>
                     <span className="mt-1 block text-xs font-normal text-slate-500">PDF, JPG, PNG, or WEBP; maximum 1 MB.</span>
+                    {fieldErrorText('verification_document')}
                   </label>
                 </div>
-              </section>
-
-              {settingsLoaded && onboardingSettings.payment_enabled && <section aria-labelledby="seller-payment-heading" className="border-t border-slate-100 pt-8">
-                <h2 id="seller-payment-heading" className="text-lg font-black text-slate-900">Application payment</h2>
-                <p className="mt-1 text-sm font-semibold text-slate-700">Amount: ₦{onboardingSettings.payment_amount.toLocaleString()}</p>
-                <p className="mt-2 whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">{onboardingSettings.payment_instructions}</p>
-                <label className="mt-4 block text-sm font-bold text-slate-700">Payment receipt
-                  <input required name="payment_receipt" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" className={fieldClass}/>
-                  <span className="mt-1 block text-xs font-normal text-slate-500">PDF, JPG, PNG, or WEBP; maximum 1 MB. Admin approval follows payment verification.</span>
-                </label>
-              </section>}
-
-              <section aria-labelledby="seller-security-heading" className="border-t border-slate-100 pt-8">
-                <h2 id="seller-security-heading" className="text-lg font-black text-slate-900">What happens next</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-600">{emailNotificationsEnabled ? 'We email you a secure account setup link after submission. Set your password, then wait for the admin to verify your documents and any payment and activate your account.' : 'Email messages are paused. Use a Gmail inbox you can access; your email is used as your sign-in address. We can check for typing errors, but cannot verify inbox ownership while email delivery is off. Contact the admin through the listed support or WhatsApp channel if you need help with account access.'}</p>
               </section>
 
               <section aria-labelledby="seller-logo-heading" className="border-t border-slate-100 pt-8">
@@ -264,15 +298,36 @@ export default function VendorRegister() {
                 <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 px-5 py-7 text-center transition hover:border-violet-300 hover:bg-violet-50/50">
                   <span className="text-sm font-bold text-slate-700">Choose a logo image</span>
                   <span className="mt-1 text-xs text-slate-500">PNG, JPG, or WEBP</span>
-                  <input name="business_logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={async event => { const input = event.currentTarget; input.disabled = true; setLogoStatus('Compressing logo…'); try { const files = await optimizeImageInput(input); setLogoStatus(files[0] ? `${files[0].name} ready · ${(files[0].size / 1024).toFixed(0)} KB` : ''); } catch (error) { input.value = ''; const message = error instanceof Error ? error.message : 'Could not prepare the logo.'; setLogoStatus(''); setError(message); notify('error', message, 'Image preparation failed'); } finally { input.disabled = false; } }} className="mt-4 block max-w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:font-bold file:text-violet-800 hover:file:bg-violet-200"/>
+                  <input name="business_logo" type="file" accept="image/png,image/jpeg,image/webp" aria-invalid={Boolean(fieldErrors.business_logo)} aria-describedby={fieldErrors.business_logo ? 'business_logo-error' : undefined} onChange={async event => { const input = event.currentTarget; input.disabled = true; setLogoStatus('Compressing logo…'); try { const files = await optimizeImageInput(input); setLogoStatus(files[0] ? `${files[0].name} ready · ${(files[0].size / 1024).toFixed(0)} KB` : ''); } catch (error) { input.value = ''; const message = error instanceof Error ? error.message : 'Could not prepare the logo.'; setLogoStatus(''); setFieldErrors({ business_logo: message }); } finally { input.disabled = false; } }} className="mt-4 block max-w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:font-bold file:text-violet-800 hover:file:bg-violet-200"/>
                   <span className="mt-2 block text-xs text-slate-500">Allowed image size after compression: {formatUploadLimit(uploadLimits.minimum_kb)}–{formatUploadLimit(uploadLimits.maximum_kb)}. {logoStatus}</span>
+                  {fieldErrorText('business_logo')}
                 </label>
               </section>
+              <button type="button" disabled={!settingsLoaded || settingsError} onClick={continueToPayment} className="w-full rounded-xl bg-violet-700 py-3.5 font-bold text-white shadow-lg shadow-violet-700/15 transition hover:bg-violet-800 focus:outline-none focus:ring-4 focus:ring-violet-200 disabled:cursor-not-allowed disabled:opacity-50">{!settingsLoaded ? 'Loading application details…' : settingsError ? 'Reload to continue' : 'Continue to payment'}</button>
+              </div>
 
-              {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
-              <div className="border-t border-slate-100 pt-6">
-                <p className="mb-4 text-sm text-slate-500">Applications submitted on workdays are reviewed within 24 hours.</p>
-                <button disabled={pending || !settingsLoaded} className="w-full rounded-xl bg-violet-700 py-3.5 font-bold text-white shadow-lg shadow-violet-700/15 transition hover:bg-violet-800 focus:outline-none focus:ring-4 focus:ring-violet-200 disabled:cursor-not-allowed disabled:opacity-50">{pending ? 'Submitting application…' : !settingsLoaded ? 'Loading application settings…' : 'Submit seller application'}</button>
+              <section id="seller-payment-section" aria-labelledby="seller-payment-heading" className={step === 2 ? 'space-y-6' : 'hidden'}>
+                <h2 id="seller-payment-heading" className="text-lg font-black text-slate-900">Application payment</h2>
+                {onboardingSettings.payment_enabled
+                  ? <>
+                    <p className="text-sm font-semibold text-slate-700">Amount: ₦{onboardingSettings.payment_amount.toLocaleString()}</p>
+                    <p className="whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">{onboardingSettings.payment_instructions}</p>
+                    <label className="block text-sm font-bold text-slate-700">Payment receipt
+                      <input required name="payment_receipt" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-invalid={Boolean(fieldErrors.payment_receipt)} aria-describedby={fieldErrors.payment_receipt ? 'payment_receipt-error' : undefined} className={`${fieldClass} ${fieldErrors.payment_receipt ? 'border-red-400' : ''}`}/>
+                      <span className="mt-1 block text-xs font-normal text-slate-500">Upload a clear receipt showing the payment details. PDF, JPG, PNG, or WEBP; maximum 1 MB.</span>
+                      {fieldErrorText('payment_receipt')}
+                    </label>
+                  </>
+                  : <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-600">No application payment is required. Continue to submit your registration.</p>}
+                <div className="border-t border-slate-100 pt-6">
+                  <p className="mb-4 text-sm text-slate-500">After submission, set up your password and wait for the administrator to review your documents and payment, if applicable. Applications are normally reviewed within 24 hours on workdays.</p>
+                  <div className="flex flex-col-reverse gap-3 sm:flex-row">
+                    <button type="button" onClick={() => { setError(''); setStep(1); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="w-full rounded-xl border border-slate-300 bg-white py-3.5 font-bold text-slate-700 transition hover:bg-slate-50 sm:w-1/3">Back to registration</button>
+                    <button disabled={pending || !settingsLoaded || settingsError} className="w-full rounded-xl bg-violet-700 py-3.5 font-bold text-white shadow-lg shadow-violet-700/15 transition hover:bg-violet-800 focus:outline-none focus:ring-4 focus:ring-violet-200 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-1">{pending ? 'Submitting application…' : 'Submit application & continue to setup'}</button>
+                  </div>
+                </div>
+              </section>
+              <div className={step === 2 ? '' : 'hidden'}>
                 <p className="mt-4 text-center text-sm text-slate-500">Already approved? <Link href="/vendor/login" className="font-bold text-violet-700 hover:text-violet-900">Sign in to your account</Link></p>
               </div>
             </form>}

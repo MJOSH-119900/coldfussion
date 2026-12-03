@@ -435,6 +435,27 @@ export async function writeJson<T>(name: JsonFileName, value: T, _backup = true)
     await serializable(tx => writeToStore(tx, name, value));
 }
 
+export async function resetStoreData() {
+    await prisma.$transaction(async tx => {
+        await tx.vendorProductRequest.deleteMany();
+        await tx.vendorUpgradeRequest.deleteMany();
+        await tx.vendorSubscriptionReminder.deleteMany();
+        await tx.vendorProductPolicy.deleteMany();
+        await tx.orderRecord.deleteMany();
+        await tx.productLike.deleteMany();
+        await tx.analyticsEvent.deleteMany();
+        await tx.productFeedback.deleteMany();
+        await tx.customerInquiry.deleteMany();
+        await tx.musicTrack.deleteMany();
+        await tx.product.deleteMany();
+        await tx.vendorRequest.deleteMany();
+        await tx.vendor.deleteMany();
+        await tx.storeCounter.deleteMany();
+        await tx.storeSetting.deleteMany();
+        await tx.storeRecord.deleteMany();
+    }, { isolationLevel: 'Serializable', maxWait: 15000, timeout: 120000 });
+}
+
 export async function updateJson<T>(name: JsonFileName, updater: (current: T) => T, fallback: T): Promise<T> {
     return serializable(async tx => {
         const current = await readFromStore(tx, name, fallback);

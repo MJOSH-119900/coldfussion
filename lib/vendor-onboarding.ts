@@ -1,3 +1,5 @@
+import { ADMIN_STORE_VENDOR_ID } from './latest-products';
+
 export type VendorOnboardingSettings = {
     payment_enabled: boolean;
     payment_amount: number;
@@ -42,4 +44,15 @@ export function isVendorSubscriptionActive(vendor: {
     if (vendor.subscription_status !== 'active' || !vendor.subscription_expires_at) return false;
     const expiresAt = Date.parse(vendor.subscription_expires_at);
     return Number.isFinite(expiresAt) && expiresAt > now && ['approved', 'active'].includes(String(vendor.status || ''));
+}
+
+export function isPublicProductOwner(vendorId: string, vendors: Array<{
+    vendor_id: string;
+    status?: string;
+    access_expires_at?: string | null;
+    subscription_status?: string | null;
+    subscription_expires_at?: string | null;
+}>, now = Date.now()) {
+    return vendorId === ADMIN_STORE_VENDOR_ID ||
+        vendors.some(vendor => vendor.vendor_id === vendorId && isVendorSubscriptionActive(vendor, now));
 }

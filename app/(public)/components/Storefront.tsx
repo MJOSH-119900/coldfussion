@@ -10,11 +10,13 @@ import { BannerSettings, OwnerAbout, Product } from './types/store';
 import { matchesProductSearch, matchesStorefrontCategory, matchesStorefrontSubcategory, normalizeProductMainCategory, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
 import { getFairProductsAction } from './public-actions';
 import { normalizeLatestProducts } from '../../../lib/latest-products';
+import { FaArrowLeft, FaArrowRight, FaChevronDown, FaMagnifyingGlass, FaSliders, FaXmark } from 'react-icons/fa6';
 function ProductRail({ title, subtitle, products }: {
     title: string;
     subtitle: string;
     products: Product[];
 }) {
+    const railRef = useRef<HTMLDivElement>(null);
     if (!products.length)
         return null;
     const vendorQueues = new Map<string, Product[]>();
@@ -31,12 +33,24 @@ function ProductRail({ title, subtitle, products }: {
         }
         if (!added) break;
     }
+    const scrollRail = (direction: -1 | 1) => {
+        const rail = railRef.current;
+        if (rail) rail.scrollBy({ left: direction * Math.max(rail.clientWidth * 0.8, 224), behavior: 'smooth' });
+    };
     return (<section className="mt-14">
-      <div className="mb-5 flex items-end justify-between gap-4">
-        <div><p style={{ color: 'var(--store-accent)' }} className="text-xs font-bold uppercase tracking-[.2em]">{subtitle}</p><h2 className="mt-1 text-2xl font-black tracking-tight text-slate-950">{title}</h2></div>
-        <Link href="#all-products" className="shrink-0 text-sm font-semibold text-slate-600 hover:text-violet-700">Explore all →</Link>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div><p style={{ color: 'var(--store-accent)' }} className="text-xs font-bold uppercase tracking-[.2em]">{subtitle} <span className="tracking-normal text-slate-400">· {balanced.length} {balanced.length === 1 ? 'product' : 'products'}</span></p><h2 className="mt-1 text-2xl font-black tracking-tight text-slate-950">{title}</h2></div>
+        <div className="flex items-center gap-2">
+          <Link href="#all-products" className="mr-1 inline-flex shrink-0 items-center gap-1 text-xs font-bold text-slate-600 hover:text-violet-700 sm:text-sm">Browse all <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-600"/></Link>
+          {balanced.length > 4 && <>
+            <button type="button" onClick={() => scrollRail(-1)} aria-label={`Scroll ${title} backward`} title={`Scroll ${title} backward`} className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-violet-700 shadow-sm transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-900"><FaArrowLeft aria-hidden="true" className="h-3.5 w-3.5"/></button>
+            <button type="button" onClick={() => scrollRail(1)} aria-label={`Scroll ${title} forward`} title={`Scroll ${title} forward`} className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 bg-white text-violet-700 shadow-sm transition hover:border-violet-300 hover:bg-violet-50 hover:text-violet-900"><FaArrowRight aria-hidden="true" className="h-3.5 w-3.5"/></button>
+          </>}
+        </div>
       </div>
-      <div className="flex gap-4 overflow-x-auto pb-4">{balanced.slice(0, 8).map(p => <ProductCard key={p.id} product={p} compact/>)}</div>
+      <div ref={railRef} role="region" aria-label={`${title} products`} tabIndex={0} className="flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-4 scroll-smooth">
+        {balanced.map(p => <div key={p.id} className="shrink-0 snap-start"><ProductCard product={p} compact/></div>)}
+      </div>
     </section>);
 }
 
@@ -73,6 +87,11 @@ export default function Storefront({ products, initialFeedProducts = products, b
     ownerAbout: OwnerAbout;
 }) {
     const router = useRouter();
+    const categoryBarRef = useRef<HTMLDivElement>(null);
+    const categoryHeadingRef = useRef<HTMLHeadingElement>(null);
+    const categoryListRef = useRef<HTMLDivElement>(null);
+    const categoryMeasureRef = useRef<HTMLDivElement>(null);
+    const [visibleCategoryCount, setVisibleCategoryCount] = useState(1);
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState('All');
     const [moreCategoriesOpen, setMoreCategoriesOpen] = useState(false);
@@ -152,8 +171,56 @@ export default function Storefront({ products, initialFeedProducts = products, b
             .sort((a, b) => a.localeCompare(b));
         return ['All', ...PRODUCT_MAIN_CATEGORIES, ...additionalCategories];
     }, [products]);
-    const visibleCategoryOptions = categoryOptions.slice(0, 5);
-    const moreCategoryOptions = categoryOptions.slice(5);
+    const visibleCategoryOptions = categoryOptions.slice(0, visibleCategoryCount);
+    const moreCategoryOptions = categoryOptions.slice(visibleCategoryCount);
+    useEffect(() => {
+        const bar = categoryBarRef.current;
+        const heading = categoryHeadingRef.current;
+        const list = categoryListRef.current;
+        const measure = categoryMeasureRef.current;
+        const moreButton = measure?.querySelector<HTMLElement>('[data-more-measure]');
+        if (!bar || !heading || !list || !measure || !moreButton) return;
+
+        let frame = 0;
+        const recalculate = () => {
+            const categoryButtons = Array.from(measure.querySelectorAll<HTMLElement>('[data-category-measure]'));
+            const categoryWidths = categoryButtons.map(button => button.getBoundingClientRect().width);
+            const outerGap = Number.parseFloat(getComputedStyle(bar).columnGap) || 0;
+            const innerGap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
+            const widthWithoutMore = bar.clientWidth - heading.getBoundingClientRect().width - outerGap;
+            const allCategoriesWidth = categoryWidths.reduce((total, width) => total + width, 0) +
+                Math.max(0, categoryWidths.length - 1) * innerGap;
+            let fitCount = categoryWidths.length;
+
+            if (allCategoriesWidth > widthWithoutMore) {
+                const widthWithMore = widthWithoutMore - moreButton.getBoundingClientRect().width - outerGap;
+                let usedWidth = 0;
+                fitCount = 0;
+                for (const width of categoryWidths) {
+                    const nextWidth = usedWidth + (fitCount ? innerGap : 0) + width;
+                    if (nextWidth > widthWithMore) break;
+                    usedWidth = nextWidth;
+                    fitCount++;
+                }
+            }
+
+            setVisibleCategoryCount(current => current === fitCount ? current : fitCount);
+        };
+        const scheduleRecalculation = () => {
+            window.cancelAnimationFrame(frame);
+            frame = window.requestAnimationFrame(recalculate);
+        };
+        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleRecalculation);
+        observer?.observe(bar);
+        observer?.observe(measure);
+        window.addEventListener('resize', scheduleRecalculation);
+        scheduleRecalculation();
+        return () => {
+            window.cancelAnimationFrame(frame);
+            observer?.disconnect();
+            window.removeEventListener('resize', scheduleRecalculation);
+        };
+    }, [categoryCounts, categoryOptions]);
     const subcategoriesByCategory = useMemo(() => {
         const counts = new Map<string, Map<string, number>>();
         for (const product of products) {
@@ -199,7 +266,10 @@ export default function Storefront({ products, initialFeedProducts = products, b
         });
     }, [feedProducts, query, category, brandFilter, subcategory, sort, condition, availableOnly, maxPrice, featuredNow]);
     const alreadyShown = new Set<string>();
-    const latest = selectRailProducts(normalizeLatestProducts(products, featuredNow || Date.now()).filter(p => p.is_latest).sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || '')), alreadyShown);
+    const latestCandidates = normalizeLatestProducts(products, featuredNow || Date.now())
+        .filter(p => p.is_latest)
+        .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));
+    const latest = selectRailProducts(latestCandidates, alreadyShown, latestCandidates.length);
     const topSellingCandidates = topSellingProducts.length ? topSellingProducts : products.filter(p => p.is_top_selling);
     const topSelling = selectRailProducts(topSellingCandidates, alreadyShown);
     const trending = selectRailProducts(trendingProducts, alreadyShown);
@@ -286,9 +356,9 @@ export default function Storefront({ products, initialFeedProducts = products, b
         <div className="mx-auto flex max-w-7xl flex-col gap-2 sm:gap-3">
           <div className="flex min-w-0 flex-1 gap-2">
             <label className="relative min-w-0 flex-1"><span className="sr-only">Search the store</span><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search products, brands, sellers…" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm outline-none focus:border-violet-500 focus:bg-white"/></label>
-            <button type="submit" style={{ backgroundColor: 'var(--store-primary)' }} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl px-4 text-sm font-bold text-white shadow-sm hover:brightness-110"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4"><circle cx="11" cy="11" r="7"/><path strokeLinecap="round" d="m16 16 4 4"/></svg><span className="hidden sm:inline">Search</span></button>
+            <button type="submit" aria-label="Search products" title="Search products" style={{ backgroundColor: 'var(--store-primary)' }} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl px-4 text-sm font-bold text-white shadow-sm hover:brightness-110"><FaMagnifyingGlass aria-hidden="true" className="h-4 w-4 text-white"/><span className="hidden sm:inline">Search</span></button>
             <button type="button" aria-expanded={filtersOpen} aria-controls="storefront-filter-controls" onClick={() => setFiltersOpen(open => !open)} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 shadow-sm hover:border-violet-300 hover:text-violet-700 sm:hidden">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4"/></svg>
+              <FaSliders aria-hidden="true" className="h-4 w-4 text-violet-700"/>
               Filters{activeFilterCount > 0 ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-100 px-1 text-[10px] text-violet-800">{activeFilterCount}</span> : null}
             </button>
           </div>
@@ -316,9 +386,9 @@ export default function Storefront({ products, initialFeedProducts = products, b
         style={{ background: 'linear-gradient(90deg, color-mix(in srgb, var(--store-primary) 9%, white), white 52%, color-mix(in srgb, var(--store-accent) 8%, white))' }}
         className="relative -mx-4 border-b border-slate-100 px-4 py-3 sm:-mx-6 sm:px-6 xl:sticky xl:top-[176px] xl:z-10"
       >
-        <div className="relative mx-auto flex max-w-7xl items-center gap-2 sm:gap-3">
-          <h2 id="shop-categories-heading" className="shrink-0 text-xs font-black text-slate-950 sm:text-sm">Shop by category</h2>
-          <div role="group" aria-label="Filter by category" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 scroll-smooth">
+        <div ref={categoryBarRef} className="relative mx-auto flex max-w-7xl items-center gap-2 sm:gap-3">
+          <h2 ref={categoryHeadingRef} id="shop-categories-heading" className="shrink-0 text-xs font-black text-slate-950 sm:text-sm">Shop by category</h2>
+          <div ref={categoryListRef} role="group" aria-label="Filter by category" className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap pb-1">
             {visibleCategoryOptions.map(c => {
                 const count = c === 'All' ? products.length : categoryCounts.get(c) || 0;
                 const selected = category === c;
@@ -345,10 +415,51 @@ export default function Storefront({ products, initialFeedProducts = products, b
             })}
           </div>
           {moreCategoryOptions.length > 0 && <div className="relative shrink-0">
-            <button type="button" aria-expanded={moreCategoriesOpen} aria-controls="more-category-menu" onClick={() => setMoreCategoriesOpen(value => !value)} className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 text-[11px] font-black text-slate-800 shadow-sm hover:border-violet-400 hover:text-violet-800 sm:h-10 sm:px-3 sm:text-xs">More <span aria-hidden="true">{moreCategoriesOpen ? '⌃' : '⌄'}</span></button>
-            {moreCategoriesOpen && <div id="more-category-menu" role="group" aria-label="More categories" className="absolute right-0 top-full z-40 mt-2 grid min-w-56 gap-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
-              {moreCategoryOptions.map(value => <button key={value} type="button" aria-pressed={category === value} onClick={() => handleCategoryTabClick(value)} className={`rounded-xl px-3 py-2.5 text-left text-xs font-bold ${category === value ? 'text-white' : 'text-slate-700 hover:bg-violet-50 hover:text-violet-800'}`} style={category === value ? { backgroundColor: 'var(--store-primary)' } : undefined}>{value}<span className="float-right ml-4 opacity-70">{categoryCounts.get(value) || 0}</span></button>)}
+            <button
+              type="button"
+              aria-label={moreCategoryOptions.includes(category) ? `More categories. Selected: ${category}` : `${moreCategoryOptions.length} more categories`}
+              aria-expanded={moreCategoriesOpen}
+              aria-controls="more-category-menu"
+              onClick={() => {
+                  setOpenCategory(null);
+                  setMoreCategoriesOpen(value => !value);
+              }}
+              style={moreCategoryOptions.includes(category) ? { backgroundColor: 'var(--store-primary)', borderColor: 'var(--store-primary)' } : undefined}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-black shadow-sm transition sm:h-10 sm:px-3 sm:text-xs ${moreCategoryOptions.includes(category) ? 'text-white' : 'border-slate-300 bg-white text-slate-800 hover:border-violet-400 hover:text-violet-800'}`}
+            >
+              <span>More</span>
+              {moreCategoryOptions.includes(category) && <span className="sr-only">Selected category: {category}</span>}
+              <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[9px] font-extrabold ${moreCategoryOptions.includes(category) ? 'bg-white/20 text-white' : 'bg-violet-50 text-violet-700'}`}>{moreCategoryOptions.length}</span>
+              <FaChevronDown aria-hidden="true" className={`h-3 w-3 transition-transform ${moreCategoriesOpen ? 'rotate-180' : ''} ${moreCategoryOptions.includes(category) ? 'text-white' : 'text-violet-700'}`}/>
+            </button>
+            {moreCategoriesOpen && <div id="more-category-menu" role="group" aria-label="More categories" className="absolute right-0 top-full z-40 mt-2 w-[min(92vw,32rem)] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl ring-1 ring-slate-950/5">
+              <div className="mb-3 flex items-center justify-between gap-3 border-b border-slate-100 px-1 pb-3">
+                <div><p className="text-sm font-black text-slate-950">More categories</p><p className="mt-0.5 text-xs text-slate-500">Choose a category to narrow the collection.</p></div>
+                <button type="button" aria-label="Close categories" title="Close categories" onClick={() => setMoreCategoriesOpen(false)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"><FaXmark aria-hidden="true" className="h-4 w-4 text-rose-600"/></button>
+              </div>
+              <div className="grid max-h-[60vh] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                {moreCategoryOptions.map(value => {
+                    const selected = category === value;
+                    return <button key={value} type="button" aria-pressed={selected} onClick={() => handleCategoryTabClick(value)} style={selected ? { borderColor: 'var(--store-primary)', backgroundColor: 'color-mix(in srgb, var(--store-primary) 8%, white)' } : undefined} className={`flex min-h-12 items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition ${selected ? 'text-slate-950 shadow-sm' : 'border-slate-200 text-slate-700 hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800'}`}>
+                      <span className="min-w-0 truncate">{value}</span>
+                      <span className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold ${selected ? 'text-violet-800' : 'bg-slate-100 text-slate-500'}`}>{categoryCounts.get(value) || 0}</span>
+                    </button>;
+                })}
+              </div>
             </div>}
+            <div ref={categoryMeasureRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 -z-10 flex w-max items-center gap-2 whitespace-nowrap opacity-0 sm:gap-3">
+              {categoryOptions.map(value => {
+                  const count = value === 'All' ? products.length : categoryCounts.get(value) || 0;
+                  return <span key={value} data-category-measure className="inline-flex h-9 max-w-[12rem] shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/90 px-2.5 text-[11px] font-bold sm:h-10 sm:gap-2 sm:px-3 sm:text-xs">
+                    <span className="max-w-[9rem] truncate">{value}</span>
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-50 px-1 text-[9px] font-extrabold text-violet-700 sm:h-6 sm:min-w-6 sm:px-1.5 sm:text-[10px]">{count}</span>
+                  </span>;
+              })}
+              <span data-more-measure className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 text-[11px] font-black text-slate-800 shadow-sm sm:h-10 sm:px-3 sm:text-xs">
+                More<span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-50 px-1 text-[9px] font-extrabold text-violet-700">{categoryOptions.length}</span>
+                <FaChevronDown aria-hidden="true" className="h-3 w-3 text-violet-700"/>
+              </span>
+            </div>
           </div>}
           {openCategory && subcategoriesByCategory.get(openCategory)?.length ? (
             <div id="subcategory-menu" className="absolute left-0 right-0 top-full z-30 mt-2 rounded-2xl border border-violet-100 bg-white/95 p-3 shadow-xl backdrop-blur">
@@ -371,7 +482,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
       {products.some(p => p.giveaway) && (<section className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-emerald-900">
           <p className="text-xs font-bold uppercase tracking-[.2em] text-emerald-700">Giveaway announcement</p>
           <div className="mt-1 space-y-1">
-            {products.filter(p => p.giveaway).map(p => <Link key={p.id} href={`/product/${p.id}`} className="block rounded-lg px-2 py-1 text-sm font-semibold hover:bg-emerald-100 hover:underline">{p.giveaway_announcement || `${p.title} is currently featured as a giveaway.`} <span aria-hidden="true">→</span></Link>)}
+            {products.filter(p => p.giveaway).map(p => <Link key={p.id} href={`/product/${p.id}`} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-sm font-semibold hover:bg-emerald-100 hover:underline"><span>{p.giveaway_announcement || `${p.title} is currently featured as a giveaway.`}</span><FaArrowRight aria-hidden="true" className="h-3 w-3 shrink-0 text-emerald-700"/></Link>)}
           </div>
         </section>)}
 
@@ -384,7 +495,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
               <p className="text-xs font-bold uppercase tracking-[.25em] text-amber-300">Featured on {brand.companyName}</p>
               <h1 className="mt-4 text-4xl font-black leading-tight tracking-tight sm:text-6xl">{banners[activeBanner]?.title}</h1>
               {banners[activeBanner]?.description && <p className="mt-4 max-w-lg text-sm leading-6 text-slate-200 sm:text-base">{banners[activeBanner].description}</p>}
-              {banners[activeBanner]?.button_label && <Link href={banners[activeBanner].button_url || '#all-products'} className="mt-7 inline-flex rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-100">{banners[activeBanner].button_label} <span className="ml-2">→</span></Link>}
+              {banners[activeBanner]?.button_label && <Link href={banners[activeBanner].button_url || '#all-products'} className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-100">{banners[activeBanner].button_label} <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-700"/></Link>}
             </div>
           </div>
           {banners.length > 1 && <div className="absolute bottom-5 right-6 flex items-center gap-2 sm:right-12" aria-label="Choose banner">
@@ -398,7 +509,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
             <p style={{ color: 'var(--store-accent)' }} className="text-xs font-bold uppercase tracking-[.25em]">The {brand.companyName} edit</p>
             <h1 className="mt-4 text-4xl font-black leading-tight tracking-tight sm:text-6xl">Good finds.<br /><span className="bg-clip-text text-transparent" style={{ backgroundImage: 'linear-gradient(90deg, var(--store-accent), var(--store-primary))' }}>All in one place.</span></h1>
             <p className="mt-4 max-w-lg text-sm leading-6 text-slate-300 sm:text-base">Discover standout tech, fashion and everyday essentials from trusted sellers.</p>
-            <a href="#all-products" className="mt-7 inline-flex rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 hover:bg-violet-100">Explore products <span className="ml-2">→</span></a>
+            <a href="#all-products" className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 hover:bg-violet-100">Explore products <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-700"/></a>
           </div>
         </section>
       )}
@@ -432,10 +543,10 @@ export default function Storefront({ products, initialFeedProducts = products, b
           <p className="mt-3 font-semibold text-slate-700">{ownerAbout.name}{ownerAbout.title ? ` · ${ownerAbout.title}` : ''}</p>
           <p className="mt-3 line-clamp-4 whitespace-pre-line text-sm leading-7 text-slate-600">{ownerAbout.story}</p>
           {!!ownerAbout.hobbies.length && <div className="mt-4 flex flex-wrap gap-2">{ownerAbout.hobbies.slice(0, 3).map(hobby => <span key={hobby} className="rounded-full bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-800">{hobby}</span>)}</div>}
-          <Link href="/about" style={{ backgroundColor: 'var(--store-primary)' }} className="mt-5 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white transition hover:brightness-110">Read the full story <span aria-hidden="true">→</span></Link>
+          <Link href="/about" style={{ backgroundColor: 'var(--store-primary)' }} className="mt-5 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white transition hover:brightness-110">Read the full story <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-100"/></Link>
         </div>
       </section>
-      <section className="mt-16 rounded-3xl bg-violet-50 p-6 ring-1 ring-violet-100 sm:flex sm:items-center sm:justify-between sm:gap-6"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-violet-600">Sell on {brand.companyName}</p><h2 className="mt-1 text-2xl font-black text-slate-950">Have products customers will love?</h2><p className="mt-2 text-sm text-slate-600">Apply as a vendor and send your application directly to our admin on WhatsApp.</p></div><Link href="/vendor/register" className="mt-5 inline-flex shrink-0 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-violet-700 sm:mt-0">Become a seller →</Link></section>
+      <section className="mt-16 rounded-3xl bg-violet-50 p-6 ring-1 ring-violet-100 sm:flex sm:items-center sm:justify-between sm:gap-6"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-violet-600">Sell on {brand.companyName}</p><h2 className="mt-1 text-2xl font-black text-slate-950">Have products customers will love?</h2><p className="mt-2 text-sm text-slate-600">Apply as a vendor and send your application directly to our admin on WhatsApp.</p></div><Link href="/vendor/register" className="mt-5 inline-flex shrink-0 items-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-violet-700 sm:mt-0">Become a seller <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-200"/></Link></section>
 
       <GiveawayPopup products={products} />
       <footer className="mt-20 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-slate-200 pt-8 text-sm text-slate-500"><span>© {currentYear} {brand.companyName}. Discover something good.</span><Link href="/about" className="font-semibold text-slate-600 hover:text-violet-700">About us</Link><Link href="/faq" className="font-semibold text-slate-600 hover:text-violet-700">Help &amp; safety</Link></footer>

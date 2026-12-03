@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getSupportSettings } from '../../lib/support';
 import { getBrandSettings } from '../../lib/branding';
+import { FaArrowLeft } from 'react-icons/fa6';
 
 export default async function SupportPage() {
     const [support, brand] = await Promise.all([getSupportSettings(), getBrandSettings()]);
@@ -8,7 +9,7 @@ export default async function SupportPage() {
     const whatsappUrl = support.whatsapp ? `https://wa.me/${support.whatsapp.replace(/\D/g, '')}` : '';
 
     return <main className="mx-auto min-h-[70vh] max-w-4xl px-4 pb-20 pt-8 sm:px-6">
-        <Link href="/" className="text-sm font-semibold text-slate-600 hover:text-violet-700">← Back to store</Link>
+        <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-violet-700"><FaArrowLeft aria-hidden="true" className="h-3 w-3 text-violet-700"/> Back to store</Link>
         <section className="mt-6 rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-violet-950 px-6 py-10 text-white sm:px-10">
             <p className="text-xs font-bold uppercase tracking-[.2em] text-violet-300">Customer care</p>
             <h1 className="mt-2 text-4xl font-black">Contact {brand.companyName} support</h1>

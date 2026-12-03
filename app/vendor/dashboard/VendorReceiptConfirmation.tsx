@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { Order } from '../../(public)/components/types/store';
 import { createOrderReceiptConfirmationLinkAction } from '../../../lib/marketplace';
 import { useToast } from '../../components/ToastProvider';
+import { FaArrowUpRightFromSquare } from 'react-icons/fa6';
 
 export default function VendorReceiptConfirmation({ order }: { order: Order }) {
     const [loading, setLoading] = useState(false);
@@ -46,7 +47,7 @@ export default function VendorReceiptConfirmation({ order }: { order: Order }) {
         <p className="text-xs leading-5 text-violet-900">This secure link expires in 30 days. Creating another link will replace the previous one.</p>
         <input aria-label={`Customer receipt confirmation link for ${order.order_id}`} readOnly value={confirmationUrl} onFocus={event => event.currentTarget.select()} className="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-slate-700"/>
         <div className="flex flex-wrap gap-2">
-          {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700">Send via WhatsApp ↗</a>}
+          {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700">Send via WhatsApp <FaArrowUpRightFromSquare aria-hidden="true" className="h-3 w-3 text-emerald-100"/></a>}
           <button type="button" onClick={() => void copyLink()} className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs font-bold text-violet-800">Copy link</button>
         </div>
         {!whatsappUrl && <p className="text-xs text-slate-600">No customer phone was saved. Copy and share this link through your usual contact channel.</p>}

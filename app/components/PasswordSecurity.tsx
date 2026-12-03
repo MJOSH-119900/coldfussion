@@ -7,6 +7,7 @@ import { changePasswordAction, completePasswordResetAction, getEmailNotification
 import { useToast } from './ToastProvider';
 import { useBranding } from '../(public)/components/BrandingProvider';
 import PasswordInput from './PasswordInput';
+import { FaArrowLeft } from 'react-icons/fa6';
 
 function PasswordFlowShell({
     role,
@@ -57,12 +58,12 @@ function PasswordFlowShell({
             <h1 className="mt-3 max-w-sm text-3xl font-black leading-tight sm:text-4xl">{headline}</h1>
             <p className="mt-4 max-w-sm text-sm leading-6 text-white/85">{description}</p>
           </div>
-          <Link href="/" className="relative mt-8 w-fit text-sm font-semibold text-white/80 transition hover:text-white">← Back to store</Link>
+          <Link href="/" className="relative mt-8 inline-flex w-fit items-center gap-2 text-sm font-semibold text-white/80 transition hover:text-white"><FaArrowLeft aria-hidden="true" className="h-3 w-3 text-violet-300"/> Back to store</Link>
         </section>
         <section className="flex items-center p-7 sm:p-10 md:p-12">
           <div className="mx-auto w-full max-w-md">
             {children}
-            {backHref && backLabel && <Link href={backHref} className={`mt-6 block text-center text-sm font-bold ${colors.action}`}>← {backLabel}</Link>}
+            {backHref && backLabel && <Link href={backHref} className={`mt-6 inline-flex items-center justify-center gap-2 text-center text-sm font-bold ${colors.action}`}><FaArrowLeft aria-hidden="true" className="h-3 w-3"/> {backLabel}</Link>}
           </div>
         </section>
       </div>

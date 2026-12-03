@@ -4,6 +4,7 @@ import { useCart } from '../(public)/components/CartProvider';
 import QuantityStepper from '../(public)/components/QuantityStepper';
 import { useToast } from '../components/ToastProvider';
 import { BackToStorefrontLink, ContinueShoppingLink } from '../(public)/components/StorefrontLinks';
+import { FaCartShopping } from 'react-icons/fa6';
 
 export default function CartPage() {
     const { cart, cartTotal, increment, decrement, removeFromCart, isReady } = useCart();
@@ -21,7 +22,7 @@ export default function CartPage() {
     }
 
     if (!cart.length) {
-        return <main className="mx-auto max-w-5xl px-4 py-8 sm:py-12"><BackToStorefrontLink/><section className="mx-auto mt-8 max-w-xl rounded-3xl border border-slate-200 bg-white px-6 py-14 text-center shadow-sm sm:px-10"><div aria-hidden="true" className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-violet-50 text-violet-700"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-8 w-8"><path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 7H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></div><p className="mt-5 text-xs font-bold uppercase tracking-[.2em] text-violet-600">Your shopping bag</p><h1 className="mt-2 text-3xl font-black text-slate-950">Your cart is empty</h1><p className="mt-3 text-sm leading-6 text-slate-500">Browse the store and add items you would like to ask sellers about.</p><ContinueShoppingLink className="mt-6"/></section></main>;
+        return <main className="mx-auto max-w-5xl px-4 py-8 sm:py-12"><BackToStorefrontLink/><section className="mx-auto mt-8 max-w-xl rounded-3xl border border-slate-200 bg-white px-6 py-14 text-center shadow-sm sm:px-10"><div aria-hidden="true" className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-violet-50 text-violet-700"><FaCartShopping className="h-8 w-8 text-violet-700"/></div><p className="mt-5 text-xs font-bold uppercase tracking-[.2em] text-violet-600">Your shopping bag</p><h1 className="mt-2 text-3xl font-black text-slate-950">Your cart is empty</h1><p className="mt-3 text-sm leading-6 text-slate-500">Browse the store and add items you would like to ask sellers about.</p><ContinueShoppingLink className="mt-6"/></section></main>;
     }
 
     return <main className="mx-auto max-w-5xl px-4 py-10">

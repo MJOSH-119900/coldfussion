@@ -4,6 +4,7 @@ import AboutPortraitPlaceholder from '../(public)/components/AboutPortraitPlaceh
 import { getBrandSettings } from '../../lib/branding';
 import { getOwnerAbout } from '../../lib/about';
 import { BackToStorefrontLink } from '../(public)/components/StorefrontLinks';
+import { FaArrowRight } from 'react-icons/fa6';
 
 export async function generateMetadata(): Promise<Metadata> {
     const [brand, profile] = await Promise.all([getBrandSettings(), getOwnerAbout()]);
@@ -58,7 +59,7 @@ export default async function AboutPage() {
                     <h2 className="mt-1 text-2xl font-black text-slate-950">Find something you’ll love.</h2>
                     <p className="mt-2 text-sm text-slate-600">Explore the collection and discover what’s new at {brand.companyName}.</p>
                 </div>
-                <Link href="/#all-products" className="inline-flex shrink-0 items-center justify-center rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white transition hover:bg-violet-700">Explore products <span className="ml-2" aria-hidden="true">→</span></Link>
+                <Link href="/#all-products" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white transition hover:bg-violet-700">Explore products <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-200"/></Link>
             </section>
         </main>
     );

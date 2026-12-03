@@ -8,6 +8,7 @@ import { optimizeProductImageInput } from '../../../../lib/image-optimizer';
 import { getProductSubcategories, isProductMainCategory, PRODUCT_MAIN_CATEGORIES } from '../../../../lib/product-categories';
 import { getUploadLimitsAction } from '../../../upload-settings/actions';
 import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../../../../lib/upload-limits';
+import { FaArrowUpFromBracket, FaXmark } from 'react-icons/fa6';
 interface FormProps {
     currentVendorId: string;
     editProduct?: Product;
@@ -18,14 +19,25 @@ interface FormProps {
     vendorProductAccess?: VendorProductAccess;
     preferredRequestId?: string;
 }
+function requiresSizePricing(category: string, subcategory: string, editProduct?: Product) {
+    return (category === 'Fashion and Apparel' &&
+        (['Men', 'Women', 'Kids', 'Shoes', 'Traditional Wear', 'Sportswear'].includes(subcategory) || subcategory.startsWith('Shoes - '))) ||
+        Boolean(editProduct?.size_prices?.length && category === editProduct.category && subcategory === (editProduct.subcategory || ''));
+}
 export default function ProductForm({ currentVendorId, editProduct, products, onSuccess, onCancel, isAdmin = false, vendorProductAccess, preferredRequestId }: FormProps) {
     const [loading, setLoading] = useState(false);
     const [selectedCount, setSelectedCount] = useState(0);
-    const [sizeVariants, setSizeVariants] = useState((editProduct?.size_prices || []).map(item => ({ size: item.size, price: String(item.price), conventional_size: item.conventional_size || '', compare_at_price: item.compare_at_price == null ? '' : String(item.compare_at_price) })));
-    const [uploadLimits, setUploadLimits] = useState<UploadLimits>(DEFAULT_UPLOAD_LIMITS);
-    const imageInputRef = useRef<HTMLInputElement>(null);
     const [selectedCategory, setSelectedCategory] = useState(editProduct?.category || vendorProductAccess?.allowed_categories?.[0] || '');
     const [selectedSubcategory, setSelectedSubcategory] = useState(editProduct?.subcategory || vendorProductAccess?.subcategory || '');
+    const [price, setPrice] = useState(() => String(editProduct?.size_prices?.[0]?.price ?? editProduct?.price ?? ''));
+    const [sizeVariants, setSizeVariants] = useState(() => {
+        const existing = (editProduct?.size_prices || []).map(item => ({ size: item.size, price: String(item.price), conventional_size: item.conventional_size || '', compare_at_price: item.compare_at_price == null ? '' : String(item.compare_at_price) }));
+        return existing.length || !requiresSizePricing(selectedCategory, selectedSubcategory, editProduct)
+            ? existing
+            : [{ size: '', price: String(editProduct?.price ?? ''), conventional_size: '', compare_at_price: '' }];
+    });
+    const [uploadLimits, setUploadLimits] = useState<UploadLimits>(DEFAULT_UPLOAD_LIMITS);
+    const imageInputRef = useRef<HTMLInputElement>(null);
     const [selectedBrand, setSelectedBrand] = useState(editProduct?.brand || vendorProductAccess?.category_brands?.[editProduct?.category || vendorProductAccess?.allowed_categories?.[0] || '']?.[0] || 'Unbranded');
     const [customSubcategory, setCustomSubcategory] = useState('');
     const [permissionId, setPermissionId] = useState(
@@ -41,7 +53,20 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     const { notify } = useToast();
     useEffect(() => { void getUploadLimitsAction().then(setUploadLimits).catch(() => undefined); }, []);
     const planEnabled = Boolean(vendorProductAccess?.plan_enabled);
-    const sizesRequired = (selectedCategory === 'Fashion and Apparel' && (['Men', 'Women', 'Kids', 'Shoes', 'Traditional Wear', 'Sportswear'].includes(selectedSubcategory) || selectedSubcategory.startsWith('Shoes - '))) || Boolean(editProduct?.size_prices?.length && selectedCategory === editProduct.category && selectedSubcategory === (editProduct.subcategory || ''));
+    const sizesRequired = requiresSizePricing(selectedCategory, selectedSubcategory, editProduct);
+    useEffect(() => {
+        if (sizesRequired && !sizeVariants.length) {
+            setSizeVariants([{ size: '', price, conventional_size: '', compare_at_price: '' }]);
+        }
+    }, [sizesRequired, sizeVariants.length, price]);
+    const updateBasePrice = (value: string) => {
+        setPrice(value);
+        if (sizesRequired) {
+            setSizeVariants(items => items.length
+                ? items.map((item, index) => index === 0 ? { ...item, price: value } : item)
+                : [{ size: '', price: value, conventional_size: '', compare_at_price: '' }]);
+        }
+    };
     const allowedBrandsForCategory = vendorProductAccess?.category_brands?.[selectedCategory] || vendorProductAccess?.allowed_brands || [];
     const prepareImages = async (input: HTMLInputElement) => {
         setSelectedCount(-1);
@@ -66,6 +91,10 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
                 setSelectedSubcategory('');
                 setTitle('');
                 setDescription('');
+            }
+            if (!editProduct) {
+                setPrice('');
+                setSizeVariants(sizesRequired ? [{ size: '', price: '', conventional_size: '', compare_at_price: '' }] : []);
             }
             await onSuccess(result.product as Product);
             notify('success', editProduct ? 'Your product changes have been saved.' : 'Your product is now in the catalog.', editProduct ? 'Product updated' : 'Product published');
@@ -107,14 +136,14 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     </div>}
     <div><label className="mb-1 block text-sm font-semibold text-slate-700">Product title</label><input required maxLength={150} name="title" value={title} onChange={event => setTitle(event.target.value)} readOnly={Boolean(selectedRequest)} className="w-full rounded-lg border px-3 py-2 read-only:bg-slate-50"/></div>
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <div><label className="mb-1 block text-sm font-semibold text-slate-700">Selling price (₦)</label><input required min="0" step="0.01" type="number" name="price" defaultValue={editProduct?.price ?? ''} placeholder="Enter current selling price" className="w-full rounded-lg border px-3 py-2"/></div>
+      <div><label className="mb-1 block text-sm font-semibold text-slate-700">Selling price (₦)</label><input required min="0" step="0.01" type="number" name="price" value={price} onChange={event => updateBasePrice(event.target.value)} placeholder="Enter current selling price" className="w-full rounded-lg border px-3 py-2"/>{sizesRequired && <p className="mt-1 text-xs text-slate-500">This is the first size’s price. Match it to a size in the options below before saving.</p>}</div>
       <div><label className="mb-1 block text-sm font-semibold text-slate-700">Previous price for all sizes (₦)</label><input min="0" step="0.01" type="number" name="compare_at_price" defaultValue={editProduct?.compare_at_price ?? ''} placeholder="Optional — applies to all sizes" className="w-full rounded-lg border px-3 py-2"/><p className="mt-1 text-xs text-slate-500">This is the default slash price for every size. A previous price after a semicolon below overrides it for that size only.</p></div>
     </div>
     <div><label className="mb-1 block text-sm font-semibold text-slate-700">Brand</label>{planEnabled && allowedBrandsForCategory.length ? <select required name="brand" value={allowedBrandsForCategory.includes(selectedBrand) ? selectedBrand : allowedBrandsForCategory[0]} onChange={event => setSelectedBrand(event.target.value)} className="w-full rounded-lg border bg-white px-3 py-2">{allowedBrandsForCategory.map(value => <option key={value}>{value}</option>)}</select> : <input required maxLength={80} name="brand" defaultValue={editProduct?.brand || 'Unbranded'} placeholder="Brand name or Unbranded" className="w-full rounded-lg border px-3 py-2"/>}</div>
     {sizesRequired && <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-800">Size and price options</h3><p className="mt-1 text-xs leading-5 text-slate-600">Add each available size and its selling price. Shoppers choose a size before adding this product to their cart.</p></div><button type="button" onClick={() => setSizeVariants(items => items.length < 20 ? [...items, { size: '', price: '', conventional_size: '', compare_at_price: '' }] : items)} disabled={sizeVariants.length >= 20} className="rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-bold text-violet-800 disabled:opacity-50">+ Add size</button></div>
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-800">Size and price options</h3><p className="mt-1 text-xs leading-5 text-slate-600">The first price is paired with the first size automatically. Add other available sizes and prices below; shoppers choose a size before adding this product to their cart.</p></div><button type="button" onClick={() => setSizeVariants(items => items.length < 20 ? [...items, { size: '', price: '', conventional_size: '', compare_at_price: '' }] : items)} disabled={sizeVariants.length >= 20} className="rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-bold text-violet-800 disabled:opacity-50">+ Add size</button></div>
       <input type="hidden" name="size_prices_text" value={sizeVariants.filter(item => item.size.trim() && item.price.trim()).map(item => `${item.size.trim()} = ${item.price}${item.conventional_size ? ` | ${item.conventional_size}` : ''}${item.compare_at_price ? `; ${item.compare_at_price}` : ''}`).join('\n')}/>
-      {sizeVariants.map((item, index) => <div key={index} className="mt-3 grid grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"><label className="text-xs font-semibold text-slate-600">Size<input aria-label={`Size ${index + 1}`} maxLength={50} value={item.size} onChange={event => setSizeVariants(items => items.map((variant, i) => i === index ? { ...variant, size: event.target.value } : variant))} placeholder="e.g. M or 42" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"/></label><label className="text-xs font-semibold text-slate-600">Price (₦)<input aria-label={`Price for size ${item.size || index + 1}`} type="number" min="0" step="0.01" value={item.price} onChange={event => setSizeVariants(items => items.map((variant, i) => i === index ? { ...variant, price: event.target.value } : variant))} placeholder="Selling price" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"/></label><label className="text-xs font-semibold text-slate-600">Previous price<input aria-label={`Previous price for size ${item.size || index + 1}`} type="number" min="0" step="0.01" value={item.compare_at_price} onChange={event => setSizeVariants(items => items.map((variant, i) => i === index ? { ...variant, compare_at_price: event.target.value } : variant))} placeholder="Optional" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"/></label><button type="button" aria-label={`Remove size ${item.size || index + 1}`} onClick={() => setSizeVariants(items => items.filter((_, i) => i !== index))} className="rounded-lg px-3 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50">Remove</button></div>)}
+      {sizeVariants.map((item, index) => <div key={index} className="mt-3 grid grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"><label className="text-xs font-semibold text-slate-600">Size<input required={index === 0} aria-label={`Size ${index + 1}`} maxLength={50} value={item.size} onChange={event => setSizeVariants(items => items.map((variant, i) => i === index ? { ...variant, size: event.target.value } : variant))} placeholder="e.g. M or 42" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"/></label><label className="text-xs font-semibold text-slate-600">Price (₦)<input required={index === 0} aria-label={`Price for size ${item.size || index + 1}`} type="number" min="0" step="0.01" value={item.price} onChange={event => { const value = event.target.value; setSizeVariants(items => items.map((variant, i) => i === index ? { ...variant, price: value } : variant)); if (index === 0) setPrice(value); }} placeholder="Selling price" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"/></label><label className="text-xs font-semibold text-slate-600">Previous price<input aria-label={`Previous price for size ${item.size || index + 1}`} type="number" min="0" step="0.01" value={item.compare_at_price} onChange={event => setSizeVariants(items => items.map((variant, i) => i === index ? { ...variant, compare_at_price: event.target.value } : variant))} placeholder="Optional" className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"/></label><button type="button" aria-label={`Remove size ${item.size || index + 1}`} onClick={() => { const next = sizeVariants.filter((_, i) => i !== index); if (index === 0) setPrice(next[0]?.price || ''); setSizeVariants(next); }} className="rounded-lg px-3 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50">Remove</button></div>)}
       {!sizeVariants.length && <p className="mt-3 rounded-lg border border-dashed bg-white p-3 text-xs text-slate-500">No size options yet. Add one row for each available size.</p>}
     </div>}
 
@@ -142,7 +171,7 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
       {!isAdmin && <p className="mb-3 rounded-lg border border-violet-100 bg-violet-50 px-3 py-2 text-xs leading-5 text-violet-900">Photo tip: Use sharp, well-lit pictures of the actual item, with a clean background and a few helpful angles. Quality photos can build trust and attract more buyers.</p>}
       {selectedRequest?.product_image && <div className="mb-3"><p className="mb-2 text-xs font-semibold text-violet-800">The approved request image will be used for this product.</p><img src={selectedRequest.product_image} alt={`Approved image for ${selectedRequest.product_name}`} className="h-24 w-24 rounded-lg border object-cover"/></div>}
       <div onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const input = imageInputRef.current; if (!input || selectedRequest?.product_image) return; const transfer = new DataTransfer(); Array.from(event.dataTransfer.files).forEach(file => transfer.items.add(file)); input.files = transfer.files; void prepareImages(input); }} className="rounded-xl border-2 border-dashed border-violet-300 bg-white p-5 text-center transition hover:border-violet-500 hover:bg-violet-50/50">
-        <span aria-hidden="true" className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-xl text-violet-800">↑</span>
+        <span aria-hidden="true" className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-violet-800"><FaArrowUpFromBracket className="h-5 w-5"/></span>
         <p className="text-sm font-bold text-slate-800">Drop product photos here</p><p className="mt-1 text-xs text-slate-500">or choose images from your device</p>
         <input ref={imageInputRef} type="file" name="image_files" data-max-files={vendorProductAccess?.max_product_images || 3} disabled={Boolean(selectedRequest?.product_image)} accept="image/jpeg,image/png,image/webp" multiple onChange={event => void prepareImages(event.currentTarget)} className="mx-auto mt-3 block max-w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-violet-700 file:px-4 file:py-2 file:font-bold file:text-white hover:file:bg-violet-800"/>
       </div>
@@ -169,7 +198,7 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
 
     <div className="space-y-3 rounded-xl border border-slate-200 p-4">
       <p className="text-sm font-bold text-slate-800">Availability & storefront</p>
-      <p className="text-xs leading-5 text-slate-500">These storefront features update automatically: products are available when stock is above zero, photo galleries appear when multiple photos are added (up to 3), and the 8 newest products from the last 30 days appear in Latest Drops.</p>
+      <p className="text-xs leading-5 text-slate-500">These storefront features update automatically: products are available when stock is above zero, photo galleries appear when multiple photos are added (up to 3), and each seller’s newest product from the last 30 days appears in Latest Drops.</p>
       {isAdmin && editProduct && <label className="flex items-center gap-3 text-sm font-semibold text-blue-700"><input type="checkbox" name="relist_as_latest" value="true"/> Relist this product in Latest Drops</label>}
       {isAdmin && <label className="flex items-center gap-3 text-sm text-slate-700"><input type="checkbox" name="is_top_selling" value="true" defaultChecked={editProduct?.is_top_selling ?? false}/> Feature in Top Sellers (admin only)</label>}
       <label className="flex items-center gap-3 text-sm font-semibold text-emerald-700"><input type="checkbox" name="giveaway" value="true" defaultChecked={editProduct?.giveaway ?? false}/> Announce this item as a giveaway</label>
@@ -186,7 +215,7 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     <div><label className="mb-1 block text-sm font-semibold text-slate-700">Description</label><textarea required maxLength={5000} name="description" rows={4} value={description} onChange={event => setDescription(event.target.value)} readOnly={Boolean(selectedRequest)} className="w-full rounded-lg border px-3 py-2 read-only:bg-slate-50"/></div>
     <div className={`grid gap-3 ${editProduct && onCancel ? 'sm:grid-cols-[auto_1fr]' : ''}`}>
       {editProduct && onCancel && <button type="button" disabled={loading} onClick={onCancel} className="group inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 font-semibold text-slate-600 shadow-sm transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rose-100 disabled:cursor-not-allowed disabled:opacity-50">
-        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 transition-transform group-hover:rotate-90"><path strokeLinecap="round" strokeLinejoin="round" d="m6 6 12 12M18 6 6 18"/></svg>
+        <FaXmark aria-hidden="true" className="h-4 w-4 text-rose-600 transition-transform group-hover:rotate-90"/>
         <span>Cancel edit</span>
       </button>}
       <button type="submit" disabled={loading || selectedCount < 0} className="w-full rounded-xl bg-slate-950 px-5 py-3 font-semibold text-white shadow-sm transition hover:bg-violet-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-200 disabled:cursor-not-allowed disabled:opacity-50">{selectedCount < 0 ? 'Optimizing photos...' : loading ? 'Saving product...' : editProduct ? 'Save product changes' : 'Publish product'}</button>

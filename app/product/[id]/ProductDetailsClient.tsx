@@ -12,12 +12,14 @@ import { recordEngagement } from '../../../lib/marketplace';
 import { useBranding } from '../../(public)/components/BrandingProvider';
 import { normalizeProductMainCategory } from '../../../lib/product-categories';
 import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
+import { FaArrowRight, FaArrowUpRightFromSquare, FaCartShopping, FaHeart, FaLocationDot, FaThumbsUp } from 'react-icons/fa6';
 export default function ProductDetailsClient({ product, related, feedback }: {
     product: Product;
     related: Product[];
     feedback: ProductFeedback[];
 }) {
     const [activeImage, setActiveImage] = useState(0);
+    const [loadedGalleryImages, setLoadedGalleryImages] = useState<Set<number>>(() => new Set([0]));
     const [liked, setLiked] = useState(false);
     const [likesCount, setLikesCount] = useState(product.likes_count || 0);
     const [visitorId, setVisitorId] = useState('');
@@ -34,6 +36,10 @@ export default function ProductDetailsClient({ product, related, feedback }: {
     const selectedCompare = selectedVariant?.compare_at_price ?? product.compare_at_price;
     const discounted = typeof selectedCompare === 'number' && selectedCompare > selectedPrice;
     const cartProduct = { ...product, price: selectedPrice, compare_at_price: selectedCompare };
+    const selectGalleryImage = (index: number) => {
+        setActiveImage(index);
+        setLoadedGalleryImages(current => current.has(index) ? current : new Set(current).add(index));
+    };
     useEffect(() => {
         let id = localStorage.getItem('fussion_visitor_id');
         if (!id) {
@@ -67,9 +73,9 @@ export default function ProductDetailsClient({ product, related, feedback }: {
       <div className="grid gap-10 md:grid-cols-2">
         <div>
           <div className="overflow-hidden rounded-3xl bg-slate-100">
-            {gallery[activeImage] ? <img src={gallery[activeImage]} alt={product.title} className="h-[420px] w-full object-cover sm:h-[520px]"/> : <div className="grid h-[420px] place-items-center text-slate-400">No image available</div>}
+            {gallery[activeImage] ? <img src={gallery[activeImage]} alt={product.title} decoding="async" className="h-[420px] w-full object-cover sm:h-[520px]"/> : <div className="grid h-[420px] place-items-center text-slate-400">No image available</div>}
           </div>
-          {gallery.length > 1 && <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-7">{gallery.map((src, index) => <button key={`${src}-${index}`} onClick={() => setActiveImage(index)} aria-label={`View product image ${index + 1}`} className={`overflow-hidden rounded-xl border-2 ${activeImage === index ? 'border-violet-600' : 'border-transparent'}`}><img src={src} alt="" className="h-16 w-full object-cover sm:h-20"/></button>)}</div>}
+          {gallery.length > 1 && <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-7">{gallery.map((src, index) => <button key={`${src}-${index}`} onClick={() => selectGalleryImage(index)} aria-label={`View product image ${index + 1}`} className={`overflow-hidden rounded-xl border-2 ${activeImage === index ? 'border-violet-600' : 'border-transparent'}`}>{loadedGalleryImages.has(index) ? <img src={src} alt="" loading="lazy" decoding="async" className="h-16 w-full object-cover sm:h-20"/> : <span aria-hidden="true" className="grid h-16 w-full place-items-center bg-slate-200 text-sm font-bold text-slate-500 sm:h-20">{index + 1}</span>}</button>)}</div>}
         </div>
         <div className="py-2">
           <div className="flex flex-wrap gap-2">
@@ -92,8 +98,8 @@ export default function ProductDetailsClient({ product, related, feedback }: {
             </div>
           </fieldset>}
           {product.giveaway_announcement && <p className="mt-2 text-sm font-semibold text-emerald-700">{product.giveaway_announcement}</p>}
-          <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3 text-sm"><p className="font-bold text-slate-900">Sold by {product.vendor_business_name || `${brand.companyName} seller`}</p><Link href={`/vendor/${product.vendor_id}`} className="mt-1 inline-block font-semibold text-violet-700">View seller storefront →</Link></div>
-          <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold uppercase text-slate-700">{(product.condition || 'new') === 'spare-part' ? 'Spare part' : product.condition || 'New'}</span>{product.location && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">⌖ {product.location}</span>}</div>
+          <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3 text-sm"><p className="font-bold text-slate-900">Sold by {product.vendor_business_name || `${brand.companyName} seller`}</p><Link href={`/vendor/${product.vendor_id}`} className="mt-1 inline-flex items-center gap-1 font-semibold text-violet-700">View seller storefront <FaArrowRight aria-hidden="true" className="h-3 w-3"/></Link></div>
+          <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold uppercase text-slate-700">{(product.condition || 'new') === 'spare-part' ? 'Spare part' : product.condition || 'New'}</span>{product.location && <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"><FaLocationDot aria-hidden="true" className="h-3 w-3 text-rose-500"/> {product.location}</span>}</div>
           <p className="mt-6 leading-7 text-slate-600">{product.description}</p>
           <p className={`mt-4 text-sm font-semibold ${unavailable ? 'text-red-600' : 'text-emerald-600'}`}>{unavailable ? 'Currently unavailable' : `${product.available_quantity ?? 0} available`}</p>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3 sm:justify-start sm:gap-6">
@@ -110,14 +116,14 @@ export default function ProductDetailsClient({ product, related, feedback }: {
             />
           </div>
           <div className="mt-6 grid grid-cols-2 gap-3">
-            <button disabled={unavailable} onClick={() => { const added = addToCart(cartProduct, quantity, selectedSize || undefined); notify(added ? 'success' : 'warning', added ? `${quantity} × ${product.title} added to your cart.` : 'This item is unavailable or the requested quantity exceeds the available stock.', added ? 'Added to cart' : 'Unable to add item'); }} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 font-bold text-slate-800 transition hover:border-violet-500 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 7H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg><span>Add to cart</span></button>
+            <button disabled={unavailable} onClick={() => { const added = addToCart(cartProduct, quantity, selectedSize || undefined); notify(added ? 'success' : 'warning', added ? `${quantity} × ${product.title} added to your cart.` : 'This item is unavailable or the requested quantity exceeds the available stock.', added ? 'Added to cart' : 'Unable to add item'); }} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 font-bold text-slate-800 transition hover:border-violet-500 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><FaCartShopping aria-hidden="true" className="h-5 w-5 text-violet-700"/><span>Add to cart</span></button>
             <button disabled={unavailable} onClick={() => buyNow(cartProduct, quantity, selectedSize || undefined)} className="rounded-xl bg-slate-950 px-4 py-3 font-bold text-white hover:bg-violet-700 disabled:opacity-40">Buy now</button>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <button onClick={toggleLike} className={`rounded-xl border px-4 py-2.5 text-sm font-bold transition ${liked ? 'border-rose-200 bg-rose-500 text-white shadow-sm shadow-rose-200' : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'}`}>{liked ? '♥ Liked' : '♡ Like'} · {likesCount}</button>
-            <button onClick={() => { const saved = !isWishlisted(product.id); toggleWishlist(product.id); notify('success', saved ? 'Product saved to your wishlist.' : 'Product removed from your wishlist.', saved ? 'Saved for later' : 'Wishlist updated'); }} aria-pressed={isWishlisted(product.id)} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ${isWishlisted(product.id) ? 'border-amber-200 bg-amber-400 text-amber-950 shadow-sm shadow-amber-100' : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'}`}><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill={isWishlisted(product.id) ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg><span>{isWishlisted(product.id) ? 'Saved' : 'Wishlist'}</span></button>
+            <button onClick={toggleLike} aria-pressed={liked} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ${liked ? 'border-rose-200 bg-rose-500 text-white shadow-sm shadow-rose-200' : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'}`}><FaThumbsUp aria-hidden="true" className={`h-4 w-4 ${liked ? 'text-white' : 'text-rose-500'}`}/>{liked ? 'Liked' : 'Like'} · {likesCount}</button>
+            <button onClick={() => { const saved = !isWishlisted(product.id); toggleWishlist(product.id); notify('success', saved ? 'Product saved to your wishlist.' : 'Product removed from your wishlist.', saved ? 'Saved for later' : 'Wishlist updated'); }} aria-pressed={isWishlisted(product.id)} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ${isWishlisted(product.id) ? 'border-amber-200 bg-amber-400 text-amber-950 shadow-sm shadow-amber-100' : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'}`}><FaHeart aria-hidden="true" className="h-4 w-4 text-rose-500"/><span>{isWishlisted(product.id) ? 'Saved' : 'Wishlist'}</span></button>
           </div>
-          <button onClick={enquireAvailability} disabled={!product.vendor_whatsapp} className="mt-4 w-full rounded-xl bg-emerald-600 px-5 py-4 font-bold text-white transition hover:bg-emerald-700 disabled:opacity-40">WhatsApp to enquire availability & payment ↗</button>
+          <button onClick={enquireAvailability} disabled={!product.vendor_whatsapp} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-4 font-bold text-white transition hover:bg-emerald-700 disabled:opacity-40">WhatsApp to enquire availability &amp; payment <FaArrowUpRightFromSquare aria-hidden="true" className="h-4 w-4 text-emerald-100"/></button>
           <p className="mt-3 text-xs text-slate-400">Availability and payment are confirmed directly with the seller. Cart and wishlist stay on this device.</p>
         </div>
       </div>

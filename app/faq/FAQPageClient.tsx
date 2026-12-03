@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from 'react';
 import { submitCustomerInquiryAction } from '../(public)/components/public-actions';
+import { FaArrowUpRightFromSquare, FaCheck, FaTriangleExclamation } from 'react-icons/fa6';
 
 const faqEntries = [
     {
@@ -102,17 +103,17 @@ export default function FAQPageClient({ companyName }: { companyName: string }) 
 
             <section aria-labelledby="marketplace-safety" className="mt-7 rounded-3xl border border-amber-200 bg-amber-50 p-5 sm:p-7">
                 <div className="flex items-start gap-3">
-                    <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-xl text-amber-800">!</span>
+                    <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-800"><FaTriangleExclamation className="h-5 w-5"/></span>
                     <div>
                         <p className="text-xs font-bold uppercase tracking-[.18em] text-amber-800">Please trade with care</p>
                         <h2 id="marketplace-safety" className="mt-1 text-xl font-black text-slate-950">A safer shopping checklist</h2>
                     </div>
                 </div>
                 <ul className="mt-4 grid gap-3 text-sm leading-6 text-slate-700 sm:grid-cols-2">
-                    <li className="flex gap-2"><span className="font-black text-amber-700">✓</span><span>Vendors are reviewed by the admin before approval, but vetting is not a guarantee of a product or transaction.</span></li>
-                    <li className="flex gap-2"><span className="font-black text-amber-700">✓</span><span>Check product details, size, condition, photos, stock, and the total price; ask the vendor to confirm anything unclear.</span></li>
-                    <li className="flex gap-2"><span className="font-black text-amber-700">✓</span><span>Agree directly with the vendor on payment, delivery charges, delivery timing, and return terms before paying.</span></li>
-                    <li className="flex gap-2"><span className="font-black text-amber-700">✓</span><span>Keep your conversation and payment evidence. Never share an OTP, card PIN, or banking password.</span></li>
+                    <li className="flex gap-2"><FaCheck aria-hidden="true" className="mt-1 h-3.5 w-3.5 shrink-0 text-emerald-600"/><span>Vendors are reviewed by the admin before approval, but vetting is not a guarantee of a product or transaction.</span></li>
+                    <li className="flex gap-2"><FaCheck aria-hidden="true" className="mt-1 h-3.5 w-3.5 shrink-0 text-emerald-600"/><span>Check product details, size, condition, photos, stock, and the total price; ask the vendor to confirm anything unclear.</span></li>
+                    <li className="flex gap-2"><FaCheck aria-hidden="true" className="mt-1 h-3.5 w-3.5 shrink-0 text-emerald-600"/><span>Agree directly with the vendor on payment, delivery charges, delivery timing, and return terms before paying.</span></li>
+                    <li className="flex gap-2"><FaCheck aria-hidden="true" className="mt-1 h-3.5 w-3.5 shrink-0 text-emerald-600"/><span>Keep your conversation and payment evidence. Never share an OTP, card PIN, or banking password.</span></li>
                 </ul>
                 <p className="mt-5 border-t border-amber-200 pt-4 text-sm font-semibold leading-6 text-amber-950">
                     Remember: {companyName} provides a platform for vendors to sell and shoppers to find and connect with sellers. You contact the vendor directly, so use due diligence when choosing a product and arranging payment or delivery. You can report a vendor to the admin using the form below.
@@ -164,7 +165,7 @@ export default function FAQPageClient({ companyName }: { companyName: string }) 
                     {status && !whatsappUrl && <p className="text-sm text-slate-600 sm:col-span-2">Admin WhatsApp is not configured. Your message is saved in the admin inbox.</p>}
                     <div className="flex flex-wrap gap-3 sm:col-span-2">
                         <button type="submit" disabled={isSubmitting} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50">{isSubmitting ? 'Saving enquiry…' : 'Send enquiry'}</button>
-                        {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100">Continue in WhatsApp ↗</a>}
+                        {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100">Continue in WhatsApp <FaArrowUpRightFromSquare aria-hidden="true" className="h-3 w-3 text-emerald-700"/></a>}
                     </div>
                 </form>
             </section>
