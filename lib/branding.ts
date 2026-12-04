@@ -16,17 +16,21 @@ export async function getBrandSettings(): Promise<BrandSettings> {
         logo: typeof settings.company_logo === 'string' && settings.company_logo.startsWith('/uploads/branding/')
             ? settings.company_logo
             : DEFAULT_BRAND.logo,
+        logoRotation: typeof settings.company_logo_rotation === 'number' ? Math.max(-180, Math.min(180, settings.company_logo_rotation)) : 0,
+        logoGap: typeof settings.company_logo_gap === 'number' ? Math.max(0, Math.min(32, settings.company_logo_gap)) : 10,
         theme: normalizeStorefrontTheme(settings.storefront_theme),
     };
 }
 
-export async function saveBrandSettings(companyName: string, file?: File, removeLogo = false): Promise<BrandSettings> {
+export async function saveBrandSettings(companyName: string, file?: File, removeLogo = false, logoRotation = 0, logoGap = 10): Promise<BrandSettings> {
     const normalizedName = companyName.trim();
     if (!normalizedName || normalizedName.length > 60) {
         throw new Error('Company name must be between 1 and 60 characters.');
     }
 
     const current = await getBrandSettings();
+    const normalizedRotation = Number.isFinite(logoRotation) ? Math.max(-180, Math.min(180, Math.round(logoRotation))) : 0;
+    const normalizedGap = Number.isFinite(logoGap) ? Math.max(0, Math.min(32, Math.round(logoGap))) : 10;
     let logo = removeLogo ? '' : current.logo;
     let uploadedLogo = '';
 
@@ -56,6 +60,8 @@ export async function saveBrandSettings(companyName: string, file?: File, remove
             ...settings,
             company_name: normalizedName,
             company_logo: logo,
+            company_logo_rotation: normalizedRotation,
+            company_logo_gap: normalizedGap,
         }), {});
     } catch (error) {
         if (uploadedLogo) await deleteStoreAsset(uploadedLogo);
@@ -69,5 +75,5 @@ export async function saveBrandSettings(companyName: string, file?: File, remove
         }
     }
 
-    return { companyName: normalizedName, logo, theme: current.theme };
+    return { companyName: normalizedName, logo, logoRotation: normalizedRotation, logoGap: normalizedGap, theme: current.theme };
 }

@@ -26,7 +26,7 @@ export function BrandingProvider({ children, initialBrand }: { children: ReactNo
                 if (!response.ok) throw new Error('Could not refresh company branding.');
                 const updated = await response.json() as BrandSettings;
                 if (active && typeof updated.companyName === 'string' && typeof updated.logo === 'string') {
-                    setBrand(current => current.companyName === updated.companyName && current.logo === updated.logo ? current : updated);
+                    setBrand(current => current.companyName === updated.companyName && current.logo === updated.logo && current.logoRotation === updated.logoRotation && current.logoGap === updated.logoGap ? current : updated);
                 }
             } catch (error) {
                 console.error('Branding refresh failed', error);

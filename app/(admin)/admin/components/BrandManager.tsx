@@ -11,6 +11,8 @@ import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../
 export default function BrandManager({ initialBrand, uploadLimits = DEFAULT_UPLOAD_LIMITS }: { initialBrand: BrandSettings; uploadLimits?: UploadLimits }) {
     const [companyName, setCompanyName] = useState(initialBrand.companyName);
     const [logo, setLogo] = useState(initialBrand.logo);
+    const [logoRotation, setLogoRotation] = useState(initialBrand.logoRotation ?? 0);
+    const [logoGap, setLogoGap] = useState(initialBrand.logoGap ?? 10);
     const [removeLogo, setRemoveLogo] = useState(false);
     const [isPending, startTransition] = useTransition();
     const { setBrand } = useBranding();
@@ -27,6 +29,8 @@ export default function BrandManager({ initialBrand, uploadLimits = DEFAULT_UPLO
                 if (!result.success || !result.brand) throw new Error(result.error || 'Branding could not be saved.');
                 setCompanyName(result.brand.companyName);
                 setLogo(result.brand.logo);
+                setLogoRotation(result.brand.logoRotation ?? 0);
+                setLogoGap(result.brand.logoGap ?? 10);
                 setRemoveLogo(false);
                 setBrand(result.brand);
                 form.reset();
@@ -41,7 +45,7 @@ export default function BrandManager({ initialBrand, uploadLimits = DEFAULT_UPLO
         <section className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <p className="text-xs font-bold uppercase tracking-[.2em] text-violet-600">Store identity</p>
             <h2 className="mt-1 text-2xl font-black text-slate-950">Company name and logo</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-500">Your branding is used across the storefront, navigation, dashboards and page title. Changes reach open pages automatically.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-500">Adjust the logo angle and the space between your logo and company name. The preview updates as you change the controls.</p>
 
             <form onSubmit={handleSubmit} encType="multipart/form-data" className="mt-5 space-y-4">
                 <label className="block text-sm font-semibold text-slate-700">
@@ -55,6 +59,26 @@ export default function BrandManager({ initialBrand, uploadLimits = DEFAULT_UPLO
                         className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-violet-500"
                     />
                 </label>
+
+                <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+                    <label className="block text-sm font-semibold text-slate-700">
+                        Logo angle <span className="font-normal text-slate-500">{logoRotation}°</span>
+                        <input type="range" name="logo_rotation" min="-180" max="180" step="5" value={logoRotation} onChange={event => setLogoRotation(Number(event.target.value))} className="mt-3 block w-full accent-violet-700" />
+                        <span className="mt-1 flex justify-between text-xs font-normal text-slate-500"><span>-180°</span><span>0°</span><span>180°</span></span>
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                        Logo and name spacing <span className="font-normal text-slate-500">{logoGap}px</span>
+                        <input type="range" name="logo_gap" min="0" max="32" step="1" value={logoGap} onChange={event => setLogoGap(Number(event.target.value))} className="mt-3 block w-full accent-violet-700" />
+                        <span className="mt-1 flex justify-between text-xs font-normal text-slate-500"><span>Touching</span><span>32px apart</span></span>
+                    </label>
+                    <div className="sm:col-span-2">
+                        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Live preview</p>
+                        <div className="flex min-h-20 items-center rounded-xl border border-slate-200 bg-white px-4">
+                            {!removeLogo && logo && <img src={logo} alt="" className="h-12 w-12 shrink-0 rounded-lg object-contain" style={{ transform: `rotate(${logoRotation}deg)`, marginRight: `${logoGap}px` }} />}
+                            <span className="truncate text-xl font-black text-slate-950">{companyName || 'Company name'}<span className="text-violet-600">.</span></span>
+                        </div>
+                    </div>
+                </div>
 
                 <label className="block text-sm font-semibold text-slate-700">
                     Logo image <span className="font-normal text-slate-500">(optional)</span>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FaBars, FaBoxOpen, FaGift, FaGaugeHigh, FaKey, FaReceipt, FaShieldHalved, FaStore, FaXmark } from 'react-icons/fa6';
+import { FaArrowLeft, FaArrowRight, FaBars, FaBoxOpen, FaGift, FaGaugeHigh, FaKey, FaReceipt, FaShieldHalved, FaStore, FaXmark } from 'react-icons/fa6';
 import {
   getVendorOrdersAction,
   getVendorProfileAction,
@@ -59,6 +59,33 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [sectionRestored, setSectionRestored] = useState(false);
+  const [showVendorGuide, setShowVendorGuide] = useState(false);
+  const [vendorGuideSlide, setVendorGuideSlide] = useState(0);
+
+  const vendorGuide = [
+    { title: `Welcome to ${brand.companyName}`, body: 'Your vendor workspace is where you manage your shop, products, customer enquiries, and orders. This short guide shows you where to start.', action: 'Let’s get started' },
+    { title: 'Find your way around', body: 'Use the navigation to open Overview, My products, Product access, Giveaways, Orders, Store profile, and Security. Overview brings your activity and next steps together.', action: 'Next: add products' },
+    { title: 'List products with confidence', body: 'Open My products to create or update listings. Product access shows your category permissions, remaining slots, and requests that need admin approval. Only publish products covered by an available permission.', action: 'Next: manage orders' },
+    { title: 'Manage customers and orders', body: 'Customer questions go to your store WhatsApp contact. Review new orders in Orders, acknowledge them, update their progress, and confirm completed sales when finished. Keep your Store profile WhatsApp number current.', action: 'Next: plans and add-ons' },
+    { title: 'Plans and add-ons', body: 'Open Product access to review subscription plans and available add-ons, such as more product slots, categories, or image views. Submit a request there and track its status in the same workspace.', action: 'Finish guide' },
+  ];
+
+  useEffect(() => {
+    try {
+      const key = `vendor-guide-seen:${vendorId}`;
+      if (window.localStorage.getItem(key) !== 'true') setShowVendorGuide(true);
+    } catch { setShowVendorGuide(true); }
+  }, [vendorId]);
+
+  function closeVendorGuide() {
+    setShowVendorGuide(false);
+    try { window.localStorage.setItem(`vendor-guide-seen:${vendorId}`, 'true'); } catch { /* The guide can still be reopened from the header. */ }
+  }
+
+  function advanceVendorGuide() {
+    if (vendorGuideSlide < vendorGuide.length - 1) setVendorGuideSlide(current => current + 1);
+    else closeVendorGuide();
+  }
 
   useEffect(() => {
     try {
@@ -256,6 +283,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
               </div>
               <div className="flex items-center gap-2">
                 <NotificationBell audience="vendors"/>
+                <button type="button" onClick={() => { setVendorGuideSlide(0); setShowVendorGuide(true); }} className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-sm font-bold text-violet-800 shadow-sm hover:bg-violet-50">Vendor guide</button>
                 <Link href="/" className="hidden rounded-xl bg-white px-4 py-2 text-sm font-bold shadow-sm ring-1 ring-slate-200 sm:inline-flex">Storefront</Link>
                 <button type="button" onClick={() => void refresh()} className="hidden rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold shadow-sm sm:inline-flex">Refresh</button>
                 <button type="button" onClick={logout} className="hidden rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-bold text-red-600 shadow-sm hover:bg-red-50 sm:inline-flex">Log out</button>
@@ -385,6 +413,25 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
           </div>
         </main>
       </div>
+      {showVendorGuide && <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm" role="presentation">
+        <section role="dialog" aria-modal="true" aria-labelledby="vendor-guide-title" className="my-auto w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl">
+          <div className="bg-gradient-to-br from-violet-800 via-violet-700 to-indigo-900 p-6 text-white sm:p-8">
+            <div className="flex items-start justify-between gap-4">
+              <p className="text-xs font-black uppercase tracking-[.2em] text-violet-200">Vendor welcome · {vendorGuideSlide + 1} of {vendorGuide.length}</p>
+              <button type="button" onClick={closeVendorGuide} aria-label="Close vendor guide" className="rounded-full bg-white/10 p-2 text-white hover:bg-white/20"><FaXmark aria-hidden="true" className="h-4 w-4"/></button>
+            </div>
+            <h2 id="vendor-guide-title" className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">{vendorGuide[vendorGuideSlide].title}</h2>
+            <p className="mt-4 min-h-24 text-sm leading-7 text-violet-50 sm:text-base">{vendorGuide[vendorGuideSlide].body}</p>
+            <div className="mt-6 flex gap-2" aria-label="Guide progress">{vendorGuide.map((slide, index) => <span key={slide.title} className={`h-1.5 flex-1 rounded-full ${index <= vendorGuideSlide ? 'bg-white' : 'bg-white/25'}`}/>)}</div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
+            <button type="button" onClick={() => setVendorGuideSlide(current => Math.max(0, current - 1))} disabled={vendorGuideSlide === 0} className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:invisible"><FaArrowLeft aria-hidden="true" className="h-3 w-3"/>Previous</button>
+            {vendorGuideSlide === vendorGuide.length - 1 && <button type="button" onClick={() => { closeVendorGuide(); setSection('Product access'); }} className="rounded-xl border border-violet-200 px-4 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-50">Explore plans and add-ons</button>}
+            <button type="button" onClick={advanceVendorGuide} className="inline-flex items-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800">{vendorGuide[vendorGuideSlide].action}{vendorGuideSlide < vendorGuide.length - 1 && <FaArrowRight aria-hidden="true" className="h-3 w-3"/>}</button>
+          </div>
+          <p className="px-6 pb-5 text-center text-xs text-slate-500">You can reopen this summary any time with Vendor guide in the dashboard header.</p>
+        </section>
+      </div>}
     </div>
   );
 }

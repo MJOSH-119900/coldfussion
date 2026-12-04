@@ -115,6 +115,8 @@ export interface BannerSettings {
 export interface BrandSettings {
     companyName: string;
     logo: string;
+    logoRotation?: number;
+    logoGap?: number;
     theme?: StorefrontTheme;
 }
 export interface StorefrontTheme {
