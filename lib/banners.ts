@@ -5,6 +5,7 @@ import type { BannerIntervalUnit, BannerSettings, BannerSlide } from '../app/(pu
 import type { Product } from '../app/(public)/components/types/store';
 import { nextId, readJson, updateJson } from './json-store';
 import { prisma } from '../server/db';
+import { secureLegacyAssetUrl } from './asset-url';
 
 const DEFAULT_SETTINGS: BannerSettings = {
     slides: [],
@@ -28,7 +29,7 @@ export async function getBannerSettings(): Promise<BannerSettings> {
     const intervalUnit = settings.banner_interval_unit;
     const multiplier = intervalUnit === 'days' ? 86400 : intervalUnit === 'hours' ? 3600 : 1;
     return {
-        slides,
+        slides: slides.map(slide => ({ ...slide, image: secureLegacyAssetUrl(slide.image) })),
         featuredProductIds: Array.isArray(settings.featured_product_order) ? [...new Set(settings.featured_product_order.filter((id): id is string => typeof id === 'string'))] : [],
         intervalValue: Number.isInteger(intervalValue) && intervalValue > 0 && intervalValue * multiplier <= 365 * 86400
             ? intervalValue

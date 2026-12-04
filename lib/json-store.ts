@@ -1,6 +1,7 @@
 import 'server-only';
 import { Prisma, type StoreRecord } from '../generated/prisma/client';
 import { prisma } from '../server/db';
+import { secureLegacyAssetUrl } from './asset-url';
 
 export type JsonFileName = 'vendors.json' | 'vendor_requests.json' | 'products.json' | 'orders.json' | 'analytics.json' | 'counters.json' | 'likes.json' | 'auth_otps.json' | 'music.json' | 'music_settings.json' | 'site_settings.json' | 'customer_inquiries.json' | 'product_feedback.json';
 
@@ -69,7 +70,7 @@ async function readFromStore<T>(tx: StoreTransaction, name: JsonFileName, fallba
                 size_prices: row.sizePrices ?? undefined, giveaway: row.giveaway,
                 giveaway_announcement: row.giveawayAnnouncement ?? undefined,
                 available_quantity: row.availableQuantity, is_available: row.isAvailable,
-                images: row.images, category: row.category, subcategory: row.subcategory ?? undefined,
+                images: row.images.map(secureLegacyAssetUrl), category: row.category, subcategory: row.subcategory ?? undefined,
                 brand: row.brand,
                 tags: row.tags, likes_count: row.likesCount,
                 vendor_whatsapp: row.vendorWhatsapp, vendor_business_name: row.vendorBusinessName ?? undefined,
@@ -242,7 +243,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 sizePrices: data.size_prices == null ? Prisma.JsonNull : asJson(data.size_prices),
                 giveaway: Boolean(data.giveaway), giveawayAnnouncement: data.giveaway_announcement == null ? null : String(data.giveaway_announcement),
                 availableQuantity: Number(data.available_quantity || 0), isAvailable: Boolean(data.is_available),
-                images: Array.isArray(data.images) ? data.images.map(String) : [], category: String(data.category || 'Other'),
+                images: Array.isArray(data.images) ? data.images.map((image: unknown) => secureLegacyAssetUrl(String(image))) : [], category: String(data.category || 'Other'),
                 subcategory: data.subcategory == null ? null : String(data.subcategory),
                 brand: String(data.brand || 'Unbranded'),
                 tags: Array.isArray(data.tags) ? data.tags.map(String) : [], likesCount: Number(data.likes_count || 0),
