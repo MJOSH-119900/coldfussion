@@ -77,6 +77,12 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
     } catch { setShowVendorGuide(true); }
   }, [vendorId]);
 
+  useEffect(() => {
+    if (!showVendorGuide || vendorGuideSlide >= 4) return;
+    const timer = window.setTimeout(() => setVendorGuideSlide(current => Math.min(4, current + 1)), 7000);
+    return () => window.clearTimeout(timer);
+  }, [showVendorGuide, vendorGuideSlide]);
+
   function closeVendorGuide() {
     setShowVendorGuide(false);
     try { window.localStorage.setItem(`vendor-guide-seen:${vendorId}`, 'true'); } catch { /* The guide can still be reopened from the header. */ }
@@ -421,15 +427,16 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
               <button type="button" onClick={closeVendorGuide} aria-label="Close vendor guide" className="rounded-full bg-white/10 p-2 text-white hover:bg-white/20"><FaXmark aria-hidden="true" className="h-4 w-4"/></button>
             </div>
             <h2 id="vendor-guide-title" className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">{vendorGuide[vendorGuideSlide].title}</h2>
-            <p className="mt-4 min-h-24 text-sm leading-7 text-violet-50 sm:text-base">{vendorGuide[vendorGuideSlide].body}</p>
-            <div className="mt-6 flex gap-2" aria-label="Guide progress">{vendorGuide.map((slide, index) => <span key={slide.title} className={`h-1.5 flex-1 rounded-full ${index <= vendorGuideSlide ? 'bg-white' : 'bg-white/25'}`}/>)}</div>
+            <p aria-live="polite" className="mt-4 min-h-24 text-sm leading-7 text-violet-50 sm:text-base">{vendorGuide[vendorGuideSlide].body}</p>
+            <div className="mt-7 flex justify-center gap-2" aria-label={`Guide progress: ${vendorGuideSlide + 1} of ${vendorGuide.length}`}>
+              {vendorGuide.map((slide, index) => <span key={slide.title} className={`h-1 w-8 rounded-full transition-colors ${index <= vendorGuideSlide ? 'bg-white' : 'bg-white/30'}`}/>) }
+            </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
             <button type="button" onClick={() => setVendorGuideSlide(current => Math.max(0, current - 1))} disabled={vendorGuideSlide === 0} className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:invisible"><FaArrowLeft aria-hidden="true" className="h-3 w-3"/>Previous</button>
             {vendorGuideSlide === vendorGuide.length - 1 && <button type="button" onClick={() => { closeVendorGuide(); setSection('Product access'); }} className="rounded-xl border border-violet-200 px-4 py-2.5 text-sm font-bold text-violet-800 hover:bg-violet-50">Explore plans and add-ons</button>}
-            <button type="button" onClick={advanceVendorGuide} className="inline-flex items-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800">{vendorGuide[vendorGuideSlide].action}{vendorGuideSlide < vendorGuide.length - 1 && <FaArrowRight aria-hidden="true" className="h-3 w-3"/>}</button>
+            <button type="button" onClick={advanceVendorGuide} className="inline-flex items-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800">{vendorGuideSlide === vendorGuide.length - 1 ? 'Close guide' : vendorGuide[vendorGuideSlide].action}<FaArrowRight aria-hidden="true" className="h-3 w-3"/></button>
           </div>
-          <p className="px-6 pb-5 text-center text-xs text-slate-500">You can reopen this summary any time with Vendor guide in the dashboard header.</p>
         </section>
       </div>}
     </div>
