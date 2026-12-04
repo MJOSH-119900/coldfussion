@@ -215,6 +215,7 @@ export default function VendorRegister() {
               });
               if (error) setError('');
             }} onSubmit={submit} className="space-y-9">
+              <p className="-mb-6 text-xs text-slate-500"><span aria-hidden="true" className="font-black text-red-600">*</span> Required fields</p>
               {settingsError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">We could not load the registration and payment details. Reload this page before continuing.</p>}
               {settingsError && <button type="button" onClick={() => window.location.reload()} className="w-full rounded-xl border border-slate-300 bg-white py-3 font-bold text-slate-700 hover:bg-slate-50">Reload registration</button>}
               {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
@@ -229,7 +230,7 @@ export default function VendorRegister() {
                     {field.label}
                     {field.name === 'email_username' || field.name === 'confirm_email_username'
                       ? <><div className={`mt-2 flex overflow-hidden rounded-xl border bg-slate-50 focus-within:border-violet-500 focus-within:ring-4 focus-within:ring-violet-100 ${fieldErrors[field.name] ? 'border-red-400' : 'border-slate-200'}`}><input required name={field.name} type="text" minLength={6} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9.]{4,28}[A-Za-z0-9]" title="Use 6 to 30 Gmail username characters: letters, numbers, and periods. Do not use consecutive periods." placeholder={field.placeholder} autoComplete={field.autoComplete} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className="min-w-0 flex-1 bg-transparent px-4 py-3 text-slate-900 outline-none placeholder:text-slate-400"/><span className="flex items-center border-l border-slate-200 bg-violet-50 px-3 text-sm font-bold text-violet-800">@gmail.com</span></div>{field.name === 'email_username' && <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">Enter only the name before @gmail.com. Re-enter it below to catch typing mistakes.</span>}{fieldErrorText(field.name)}</>
-                      : <><input required name={field.name} type={field.type} placeholder={field.placeholder} autoComplete={field.autoComplete} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className={`${fieldClass} ${fieldErrors[field.name] ? 'border-red-400' : ''}`}/>{fieldErrorText(field.name)}</>}
+                      : <><input required name={field.name} type={field.type} placeholder={field.placeholder} autoComplete={field.autoComplete} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className={`${fieldClass} ${fieldErrors[field.name] ? 'border-red-400' : ''}`}/>{field.name === 'whatsapp_number' && <span className="mt-1 block text-xs font-normal text-slate-500">Use an active WhatsApp number with country code; buyers need it to contact you at checkout.</span>}{fieldErrorText(field.name)}</>}
                   </label>)}
                 </div>
                 <label className="mt-5 block text-sm font-bold text-slate-700">
@@ -302,6 +303,16 @@ export default function VendorRegister() {
                   <span className="mt-2 block text-xs text-slate-500">Allowed image size after compression: {formatUploadLimit(uploadLimits.minimum_kb)}–{formatUploadLimit(uploadLimits.maximum_kb)}. {logoStatus}</span>
                   {fieldErrorText('business_logo')}
                 </label>
+              </section>
+              <section aria-labelledby="seller-marketplace-note-heading" className="rounded-2xl border border-violet-100 bg-violet-50/70 p-4 sm:p-5">
+                <h2 id="seller-marketplace-note-heading" className="text-sm font-black text-slate-900">A quick marketplace note</h2>
+                <p className="mt-1 text-sm leading-6 text-slate-600">{brand.companyName} helps buyers and sellers find and contact each other. Buyers and sellers arrange payment and delivery directly; {brand.companyName} does not process or refund those transactions. Please use care, and contact us if you need to report a concerning buyer or seller.</p>
+                <a href="/faq" target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-violet-800 underline underline-offset-2">Read marketplace safety guidance <FaArrowUpRightFromSquare aria-hidden="true" className="h-3 w-3"/></a>
+                <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-violet-100 bg-white p-3 text-sm leading-5 text-slate-700">
+                  <input required type="checkbox" name="marketplace_consent" value="accepted" aria-invalid={Boolean(fieldErrors.marketplace_consent)} aria-describedby={fieldErrors.marketplace_consent ? 'marketplace_consent-error' : undefined} className="mt-0.5 h-4 w-4 shrink-0 accent-violet-700" />
+                  <span>I understand and agree to follow this marketplace safety note.</span>
+                </label>
+                {fieldErrorText('marketplace_consent')}
               </section>
               <button type="button" disabled={!settingsLoaded || settingsError} onClick={continueToPayment} className="w-full rounded-xl bg-violet-700 py-3.5 font-bold text-white shadow-lg shadow-violet-700/15 transition hover:bg-violet-800 focus:outline-none focus:ring-4 focus:ring-violet-200 disabled:cursor-not-allowed disabled:opacity-50">{!settingsLoaded ? 'Loading application details…' : settingsError ? 'Reload to continue' : 'Continue to payment'}</button>
               </div>

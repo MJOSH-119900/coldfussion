@@ -60,8 +60,7 @@ function CheckoutContent() {
             return;
         }
         const links = (result.orders || []).map(order => {
-            const vendorItem = items.find(i => i.vendor_id === order.vendor_id);
-            const number = (order.vendor_whatsapp || vendorItem?.vendor_whatsapp || '').replace(/\D/g, '');
+            const number = (order.vendor_whatsapp || '').replace(/\D/g, '');
             const lines = order.items.map(i => `- ${i.product_name}${i.selected_size ? ` (${i.selected_size})` : ''} x${i.quantity} = ₦${i.subtotal.toLocaleString()}`);
             const message = `Hello! I would like to order from ${brand.companyName}.\n\nCheckout Reference: ${order.checkout_id || checkoutId}\nVendor Order ID: ${order.order_id}\n\n${lines.join('\n')}\n\nTotal: ₦${order.total.toLocaleString()}\n\nPlease confirm availability and payment details.`;
             return { orderId: order.order_id, url: `https://wa.me/${number}?text=${encodeURIComponent(message)}` };

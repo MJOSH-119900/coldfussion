@@ -30,6 +30,7 @@ import { getUploadLimits } from '../../../lib/upload-limits-server';
 import { isNotificationActive, type NotificationAudience, type StoreNotification } from '../../../lib/notification-types';
 import type { SupportSettings } from '../../../lib/support-types';
 import { normalizeLatestProducts } from '../../../lib/latest-products';
+import { normalizeWhatsAppNumber } from '../../../lib/whatsapp-number';
 const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 async function readVendorPricing() {
@@ -1961,7 +1962,7 @@ export async function registerVendorAction(data: FormData) {
     const username = String(data.get('username') || '').trim();
     const businessName = String(data.get('business_name') || '').trim();
     const ownerName = String(data.get('owner_name') || '').trim();
-    const whatsappNumber = String(data.get('whatsapp_number') || '').trim();
+    const whatsappNumber = normalizeWhatsAppNumber(data.get('whatsapp_number'));
     const businessAddress = String(data.get('business_address') || '').trim();
     const businessDescription = String(data.get('business_description') || '').trim();
     const productMainCategory = String(data.get('product_main_category') || '').trim();
@@ -1971,6 +1972,7 @@ export async function registerVendorAction(data: FormData) {
         String(data.get('product_subcategory_custom') || ''),
     );
     const confirmationEmailUsername = String(data.get('confirm_email_username') || '').trim().toLowerCase();
+    const marketplaceConsentAccepted = data.get('marketplace_consent') === 'accepted';
     const logoFile = data.get('business_logo');
     let logoBytes: Buffer | undefined;
     let logoExtension = '';
@@ -1982,8 +1984,10 @@ export async function registerVendorAction(data: FormData) {
         return { success: false, field: 'username', error: 'Use 3 to 30 letters, numbers, dots, dashes, or underscores.' };
     if (!businessName) return { success: false, field: 'business_name', error: 'Enter the name customers will see for your business.' };
     if (!ownerName) return { success: false, field: 'owner_name', error: 'Enter the full name of the person responsible for this application.' };
-    if (!whatsappNumber) return { success: false, field: 'whatsapp_number', error: 'Enter a WhatsApp number where the admin can contact you.' };
+    if (!whatsappNumber) return { success: false, field: 'whatsapp_number', error: 'Enter a valid WhatsApp number with country code (10 to 15 digits).' };
     if (!businessAddress) return { success: false, field: 'business_address', error: 'Enter your city and business location.' };
+    if (!marketplaceConsentAccepted)
+        return { success: false, field: 'marketplace_consent', error: 'Please acknowledge the marketplace safety note before submitting your application.' };
     if (!businessDescription) return { success: false, field: 'business_description', error: 'Describe what your business sells.' };
     if (!['CAC', 'NIN'].includes(verificationDocType))
         return { success: false, field: 'verification_doc_type', error: 'Choose whether the file you are uploading is a CAC certificate or NIN document.' };
@@ -2081,6 +2085,7 @@ export async function registerVendorAction(data: FormData) {
         payment_required: onboardingSettings.payment_enabled, payment_amount: onboardingSettings.payment_enabled ? onboardingSettings.payment_amount : null,
         payment_instructions: onboardingSettings.payment_enabled ? onboardingSettings.payment_instructions : '',
         payment_status: onboardingSettings.payment_enabled ? 'pending_verification' : 'not_required',
+        marketplace_consent: { version: 'v1', accepted_at: new Date().toISOString() },
         review_due_at: reviewDueAt, created_at: createdAt,
     };
     let duplicatePendingApplication = false;

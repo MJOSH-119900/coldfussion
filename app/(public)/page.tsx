@@ -7,6 +7,7 @@ import { getBrandSettings } from '../../lib/branding';
 import { isVendorAccessActive } from '../../lib/vendor-onboarding';
 import { getFairProductsAction } from './components/public-actions';
 import { ADMIN_STORE_VENDOR_ID } from '../../lib/latest-products';
+import { normalizeWhatsAppNumber } from '../../lib/whatsapp-number';
 export default function PublicStorefront() { return <Suspense fallback={<main className="min-h-screen p-8 text-center"><p className="font-semibold">Loading storefront...</p></main>}><StorefrontContent /></Suspense>; }
 async function StorefrontContent() {
     const [products, orders, analytics, vendors, bannerSettings, brand, fairPage] = await Promise.all([
@@ -27,7 +28,8 @@ async function StorefrontContent() {
     const vendorsById = new Map(vendors.map(vendor => [vendor.vendor_id, vendor]));
     const rawEnriched = products.filter(product => activeVendorIds.has(product.vendor_id)).map(product => {
         const vendor = vendorsById.get(product.vendor_id);
-        return { ...product, vendor_business_name: vendor?.business_name || `${brand.companyName} seller`, vendor_whatsapp: vendor?.whatsapp_number || product.vendor_whatsapp || '' };
+        const whatsapp = normalizeWhatsAppNumber(vendor?.whatsapp_number) || (product.vendor_id === ADMIN_STORE_VENDOR_ID ? normalizeWhatsAppNumber(product.vendor_whatsapp) : null);
+        return { ...product, vendor_business_name: vendor?.business_name || `${brand.companyName} seller`, vendor_whatsapp: whatsapp || '' };
     });
     const boostWinners = new Map<string, { id: string; expiresAt: number }>();
     for (const product of rawEnriched) {

@@ -5,6 +5,8 @@ import type { OrderReceiptConfirmation } from '../app/(public)/components/types/
 import { requireAdmin, requireVendor } from './auth';
 import { revalidatePath } from 'next/cache';
 import { createOrderReceiptToken, hashOrderReceiptToken, isOrderReceiptConfirmationExpired, matchesOrderReceiptToken } from './order-receipt-tokens';
+import { normalizeWhatsAppNumber } from './whatsapp-number';
+import { ADMIN_STORE_VENDOR_ID } from './latest-products';
 
 function withoutReceiptTokenHash(order: Order): Order {
     const safeOrder = { ...order };
@@ -32,8 +34,8 @@ export async function createWhatsAppOrders(items: CartItem[], customerName?: str
     const orders: Order[] = [];
     for (const [vendorId, group] of grouped) {
         const vendor = vendors.find(v => v.vendor_id === vendorId);
-        const number = String(vendor?.whatsapp_number || group[0]?.vendor_whatsapp || '').replace(/\D/g, '');
-        if (number.length < 10 || number.length > 15)
+        const number = normalizeWhatsAppNumber(vendor?.whatsapp_number) || (vendorId === ADMIN_STORE_VENDOR_ID ? normalizeWhatsAppNumber(group[0]?.vendor_whatsapp) : null);
+        if (!number)
             return { success: false, error: `The seller for ${group[0]?.title || 'an item'} has not configured a valid WhatsApp number. Please contact the seller or try again later.` };
     }
     for (const [vendorId, group] of grouped) {
@@ -57,7 +59,7 @@ export async function createWhatsAppOrders(items: CartItem[], customerName?: str
         const order_id = await nextId('ORD', 6, 'order');
         const orderItems: OrderItem[] = group.map(item => { const p = products.find(x => x.id === item.id)!; const quantity = item.quantity; const unitPrice = p.size_prices?.find(v => v.size === item.selected_size)?.price ?? p.price; return { product_id: p.id, vendor_id: p.vendor_id, product_name: p.title, selected_size: item.selected_size, product_image: p.images?.[0], unit_price: unitPrice, quantity, subtotal: unitPrice * quantity }; });
         const vendor = vendors.find(v => v.vendor_id === vendorId);
-        const vendorNumber = String(vendor?.whatsapp_number || group[0]?.vendor_whatsapp || '').replace(/\D/g, '');
+        const vendorNumber = normalizeWhatsAppNumber(vendor?.whatsapp_number) || normalizeWhatsAppNumber(group[0]?.vendor_whatsapp)!;
         const order: Order = { order_id, checkout_id: checkoutId, vendor_id: vendorId, vendor_whatsapp: vendorNumber, items: orderItems, customer_name: customerName?.trim() || undefined, customer_phone: customerPhone?.trim() || undefined, total: orderItems.reduce((s, i) => s + i.subtotal, 0), checkout_method: 'whatsapp', status: 'Pending', created_at: new Date().toISOString(), whatsapp_handoff_at: new Date().toISOString(), status_history: [{ status: 'Pending', at: new Date().toISOString(), actor: 'customer' }] };
         await updateJson<Order[]>('orders.json', list => [...list, order], []);
         orders.push(order);
@@ -256,8 +258,8 @@ export async function getAdminOrdersAction() {
     }));
 }
 export async function getVendorProfileAction() { const session = await requireVendor(); const vendors = await readJson<any[]>('vendors.json', []); const vendor = vendors.find(v => v.vendor_id === session.vendorId); if (!vendor)
-    return null; return { vendor_id: vendor.vendor_id, business_name: vendor.business_name, whatsapp_number: vendor.whatsapp_number || '' }; }
-export async function updateVendorWhatsAppAction(number: string) { const session = await requireVendor(); const normalized = number.replace(/[^0-9]/g, ''); if (normalized.length < 10 || normalized.length > 15)
+    return null; return { vendor_id: vendor.vendor_id, username: vendor.username || '', business_name: vendor.business_name, whatsapp_number: vendor.whatsapp_number || '' }; }
+export async function updateVendorWhatsAppAction(number: string) { const session = await requireVendor(); const normalized = normalizeWhatsAppNumber(number); if (!normalized)
     return { success: false, error: 'Enter a valid WhatsApp number with country code.' }; let updated = false; await updateJson<any[]>('vendors.json', vendors => vendors.map(v => { if (v.vendor_id !== session.vendorId)
     return v; updated = true; return { ...v, whatsapp_number: normalized, updated_at: new Date().toISOString() }; }), []); if (!updated)
     return { success: false, error: 'Vendor profile not found.' }; revalidatePath('/'); revalidatePath('/vendor/dashboard'); return { success: true }; }

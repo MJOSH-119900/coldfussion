@@ -55,6 +55,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
   const previousRequestStates = useRef(new Map<string, string>());
   const [editing, setEditing] = useState<Product>();
   const [whatsapp, setWhatsapp] = useState('');
+  const [username, setUsername] = useState('');
   const [savingWhatsApp, setSavingWhatsApp] = useState(false);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -117,6 +118,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
       setOrders(ordersResult);
       setProducts(productsResult);
       setWhatsapp(profile?.whatsapp_number || '');
+      setUsername(profile?.username || '');
       setProductAccess(access);
       setProductAccessError(access ? '' : 'Product upload policy is missing. Contact an administrator; uploads remain disabled until it is fixed.');
       setPreferredRequestId('');
@@ -137,10 +139,12 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
       if (!active || checking || document.visibilityState === 'hidden') return;
       checking = true;
       try {
-        const access = await getVendorProductAccessAction();
+        const [access, freshOrders, freshStats] = await Promise.all([getVendorProductAccessAction(), getVendorOrdersAction(), getVendorStatsAction()]);
         if (active) {
           setProductAccess(access);
           setProductAccessError(access ? '' : 'Product upload policy is missing. Contact an administrator; uploads remain disabled until it is fixed.');
+          setOrders(freshOrders);
+          setStats(freshStats);
         }
       } catch (error) {
         console.error('Could not refresh vendor product permissions', error);
@@ -262,7 +266,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
               <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-slate-500">{group.label}</p>
               <div className="space-y-1">{group.items.map(item => (
                 <button key={item.id} onClick={() => selectSection(item.id)} aria-current={section === item.id ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-sm font-semibold transition ${section === item.id ? 'bg-violet-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white/10"><item.icon aria-hidden="true" className={`h-3.5 w-3.5 ${section === item.id ? 'text-white' : 'text-violet-300'}`}/></span>{item.label}
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white/10"><item.icon aria-hidden="true" className={`h-3.5 w-3.5 ${section === item.id ? 'text-white' : 'text-violet-300'}`}/></span>{item.label}{item.id === 'Orders' && Number(stats?.pending || 0) > 0 && <span className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950">{stats.pending}</span>}
                 </button>
               ))}</div>
             </div>)}
@@ -282,7 +286,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
                   <FaBars aria-hidden="true" className="h-5 w-5 text-violet-700"/>
                 </button>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold uppercase tracking-[.2em] text-violet-600">Vendor workspace</p>
+                  <p className="text-xs font-bold uppercase tracking-[.2em] text-violet-600">Vendor workspace{username && <span className="ml-2 normal-case tracking-normal text-slate-500">@{username}</span>}</p>
                   <h1 className="mt-1 text-2xl font-black sm:text-3xl">{section}</h1>
                   <p className="mt-1 hidden text-sm text-slate-500 sm:block">Manage your listings, customer orders and store contact details.</p>
                 </div>
@@ -309,7 +313,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
                   <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-slate-500">{group.label}</p>
                   <div className="space-y-1">{group.items.map(item => (
                     <button key={item.id} onClick={() => selectSection(item.id)} aria-current={section === item.id ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-sm font-semibold transition ${section === item.id ? 'bg-violet-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-current/10"><item.icon aria-hidden="true" className={`h-3.5 w-3.5 ${section === item.id ? 'text-white' : 'text-violet-300'}`}/></span>{item.label}
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-current/10"><item.icon aria-hidden="true" className={`h-3.5 w-3.5 ${section === item.id ? 'text-white' : 'text-violet-300'}`}/></span>{item.label}{item.id === 'Orders' && Number(stats?.pending || 0) > 0 && <span className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950">{stats.pending}</span>}
                     </button>
                   ))}</div>
                 </div>)}
@@ -402,6 +406,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
 
             {section === 'Orders' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Orders</h2><p className="mt-1 text-sm text-slate-500">WhatsApp handoffs and order progress</p></div><span className="text-sm text-slate-500">{orders.length} order(s)</span></div>
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">New requests appear as pending. Acknowledge orders you can fulfill; reject or cancel if the buyer does not proceed. Stock is deducted only when you confirm a completed sale.</p>
               <div className="mt-4 space-y-3">{orders.map(order => <div key={order.order_id} className="rounded-xl border p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-black">{order.order_id}</p><p className="text-xs text-slate-500">Checkout: {order.checkout_id || 'N/A'} | {new Date(order.created_at).toLocaleString()} | {order.customer_name || 'Customer'}{order.customer_phone ? ` | ${order.customer_phone}` : ''}</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold">{order.status}</span></div>
                 <div className="mt-3 space-y-1 text-sm">{order.items.map((item, index) => <p key={`${item.product_id}-${index}`}>{item.product_name}{item.selected_size ? ` (${item.selected_size})` : ''} x {item.quantity} - NGN {item.subtotal.toLocaleString()}</p>)}</div>
@@ -413,7 +418,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
               </div>)}{!orders.length && <p className="py-10 text-center text-sm text-slate-500">No marketplace orders yet.</p>}</div>
             </section>}
 
-            {section === 'Profile' && <section className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="text-xl font-black">Store contact details</h2><p className="mt-1 text-sm text-slate-500">Customers use this WhatsApp number to contact you about products, availability and payment.</p><label className="mt-5 block text-sm font-bold text-slate-700">Customer WhatsApp number<input value={whatsapp} onChange={event => setWhatsapp(event.target.value)} inputMode="tel" placeholder="2348012345678" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"/></label><p className="mt-2 text-xs text-slate-500">Include your country code, e.g. 2348012345678.</p><button disabled={savingWhatsApp} onClick={saveWhatsApp} className="mt-4 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{savingWhatsApp ? 'Saving...' : 'Save WhatsApp number'}</button></section>}
+            {section === 'Profile' && <section className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="text-xl font-black">Store contact details</h2><p className="mt-1 text-sm text-slate-500">Customers use this WhatsApp number to contact you about products, availability and payment. A valid country-code number is required for buyer checkout.</p><label className="mt-5 block text-sm font-bold text-slate-700">Customer WhatsApp number<input required value={whatsapp} onChange={event => setWhatsapp(event.target.value)} inputMode="tel" placeholder="2348012345678" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"/></label><p className="mt-2 text-xs text-slate-500">Use your active WhatsApp number with country code, e.g. 2348012345678.</p><button disabled={savingWhatsApp} onClick={saveWhatsApp} className="mt-4 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{savingWhatsApp ? 'Saving...' : 'Save WhatsApp number'}</button></section>}
             {section === 'Security' && <AccountPasswordSecurity role="vendor" />}
             {loading && <p className="mt-6 text-center text-sm text-slate-500">Loading your vendor workspace...</p>}
           </div>

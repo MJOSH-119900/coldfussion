@@ -4,6 +4,8 @@ import ProductDetailsClient from './ProductDetailsClient';
 import { readJson } from '../../../lib/json-store';
 import { Product } from '../../(public)/components/types/store';
 import { getBrandSettings } from '../../../lib/branding';
+import { ADMIN_STORE_VENDOR_ID } from '../../../lib/latest-products';
+import { normalizeWhatsAppNumber } from '../../../lib/whatsapp-number';
 import { getPublishedProductFeedback } from '../../../lib/customer-content';
 import { isPublicProductOwner } from '../../../lib/vendor-onboarding';
 
@@ -30,5 +32,6 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         : product.related_products_mode === 'random'
             ? products.filter(item => item.id !== id && isPublicProduct(item)).sort(() => Math.random() - .5).slice(0, 4)
             : products.filter(item => item.id !== id && item.category === product.category && isPublicProduct(item)).slice(0, 4);
-    return <ProductDetailsClient key={product.id} product={{ ...product, vendor_business_name: vendor?.business_name || `${brand.companyName} seller`, vendor_whatsapp: vendor?.whatsapp_number || product.vendor_whatsapp || '' }} related={related} feedback={feedback}/>;
+    const whatsapp = normalizeWhatsAppNumber(vendor?.whatsapp_number) || (product.vendor_id === ADMIN_STORE_VENDOR_ID ? normalizeWhatsAppNumber(product.vendor_whatsapp) : null);
+    return <ProductDetailsClient key={product.id} product={{ ...product, vendor_business_name: vendor?.business_name || `${brand.companyName} seller`, vendor_whatsapp: whatsapp || '' }} related={related} feedback={feedback}/>;
 }

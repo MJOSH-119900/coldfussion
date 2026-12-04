@@ -26,6 +26,17 @@ h3 {
   font-family: var(--font-manrope), var(--font-geist-sans), sans-serif;
 }
 
+label:has(:is(input, select, textarea)[required]):not(:has(input[type="checkbox"]))::before {
+  content: "*";
+  display: inline-block;
+  margin-right: 0.25rem;
+  color: #dc2626;
+}
+label:has(input[type="checkbox"][required]) > span::before {
+  content: "* ";
+  color: #dc2626;
+}
+
 @keyframes toast-in {
   from { opacity: 0; transform: translate3d(16px, -8px, 0) scale(.98); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }

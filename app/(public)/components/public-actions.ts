@@ -9,6 +9,7 @@ import { isNotificationActive, type StoreNotification } from '../../../lib/notif
 import { productSearchGroups } from '../../../lib/product-categories';
 import { normalizeLatestProducts } from '../../../lib/latest-products';
 import { ADMIN_STORE_VENDOR_ID } from '../../../lib/latest-products';
+import { normalizeWhatsAppNumber } from '../../../lib/whatsapp-number';
 
 export async function getStorefrontNotificationsAction(): Promise<StoreNotification[]> {
     const settings = await readJson<Record<string, unknown>>('site_settings.json', {});
@@ -143,7 +144,7 @@ export async function getPublicProductsAction() {
         ...vendors.filter(isVendorSubscriptionActive).map(vendor => vendor.vendor_id),
         ADMIN_STORE_VENDOR_ID,
     ]);
-    return products.filter(product => activeVendorIds.has(product.vendor_id)).map(p => { const vendor = vendors.find(v => v.vendor_id === p.vendor_id); return { ...p, vendor_business_name: vendor?.business_name || `${brand.companyName} seller`, vendor_whatsapp: vendor?.whatsapp_number || p.vendor_whatsapp || '' }; });
+    return products.filter(product => activeVendorIds.has(product.vendor_id)).map(p => { const vendor = vendors.find(v => v.vendor_id === p.vendor_id); const whatsapp = normalizeWhatsAppNumber(vendor?.whatsapp_number) || (p.vendor_id === ADMIN_STORE_VENDOR_ID ? normalizeWhatsAppNumber(p.vendor_whatsapp) : null); return { ...p, vendor_business_name: vendor?.business_name || `${brand.companyName} seller`, vendor_whatsapp: whatsapp || '' }; });
 }
 
 export async function submitCustomerInquiryAction(formData: FormData) {
