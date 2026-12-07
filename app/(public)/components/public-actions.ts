@@ -10,6 +10,7 @@ import { productSearchGroups } from '../../../lib/product-categories';
 import { normalizeLatestProducts } from '../../../lib/latest-products';
 import { ADMIN_STORE_VENDOR_ID } from '../../../lib/latest-products';
 import { normalizeWhatsAppNumber } from '../../../lib/whatsapp-number';
+import { decodeProductTags } from '../../../lib/product-kind';
 
 export async function getStorefrontNotificationsAction(): Promise<StoreNotification[]> {
     const settings = await readJson<Record<string, unknown>>('site_settings.json', {});
@@ -63,7 +64,9 @@ export async function getFairProductsAction(filters: FairProductFilters = {}) {
         } else {
             data = searchResults[0];
         }
-        const rpcProducts: Product[] = normalizeLatestProducts(data.map((raw: Record<string, unknown>) => ({
+        const rpcProducts: Product[] = normalizeLatestProducts(data.map((raw: Record<string, unknown>) => {
+            const productTags = decodeProductTags(raw.tags);
+            return ({
             id: String(raw.id || ''),
             vendor_id: String(raw.vendor_id || ''),
             title: String(raw.title || ''),
@@ -79,7 +82,8 @@ export async function getFairProductsAction(filters: FairProductFilters = {}) {
             category: String(raw.category || 'Other'),
             subcategory: raw.subcategory == null ? undefined : String(raw.subcategory),
             brand: raw.brand == null ? 'Unbranded' : String(raw.brand),
-            tags: Array.isArray(raw.tags) ? raw.tags.map(String) : [],
+            tags: productTags.tags,
+            is_custom: productTags.isCustom,
             likes_count: Number(raw.likes_count || 0),
             vendor_whatsapp: String(raw.whatsapp_number || raw.vendor_whatsapp || ''),
             vendor_business_name: String(raw.store_name || raw.vendor_business_name || ''),
@@ -94,7 +98,7 @@ export async function getFairProductsAction(filters: FairProductFilters = {}) {
             vendor_item_rank: raw.vendor_item_rank == null ? undefined : Number(raw.vendor_item_rank),
             related_products_mode: raw.related_products_mode == null ? undefined : String(raw.related_products_mode) as Product['related_products_mode'],
             related_product_ids: Array.isArray(raw.related_product_ids) ? raw.related_product_ids.map(String) : [],
-        })));
+        }); }));
         const storedProducts = pageOffset === 0
             ? await readJson<Product[]>('products.json', [])
             : [];

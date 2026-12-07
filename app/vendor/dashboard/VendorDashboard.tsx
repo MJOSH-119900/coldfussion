@@ -17,6 +17,7 @@ import ProductForm from '../../(admin)/admin/components/ProductForm';
 import VendorProductAccessSection from './VendorProductAccessSection';
 import VendorUpgradePanel from './VendorUpgradePanel';
 import VendorReceiptConfirmation from './VendorReceiptConfirmation';
+import VendorCustomAgreements from './VendorCustomAgreements';
 import { useToast } from '../../components/ToastProvider';
 import { logoutAction } from '../../actions/auth';
 import { useBranding } from '../../(public)/components/BrandingProvider';
@@ -30,13 +31,14 @@ const sections = [
   { id: 'Product access', label: 'Product access', icon: FaKey },
   { id: 'Giveaways', label: 'Giveaways', icon: FaGift },
   { id: 'Orders', label: 'Orders', icon: FaReceipt },
+  { id: 'Custom agreements', label: 'Custom agreements', icon: FaShieldHalved },
   { id: 'Profile', label: 'Store profile', icon: FaStore },
   { id: 'Security', label: 'Security', icon: FaShieldHalved },
 ] as const;
 const sectionGroups = [
-  { label: 'Workspace', items: [sections[0], sections[1], sections[2], sections[3], sections[4]] },
-  { label: 'Store settings', items: [sections[5]] },
-  { label: 'Account', items: [sections[6]] },
+  { label: 'Workspace', items: [sections[0], sections[1], sections[2], sections[3], sections[4], sections[5]] },
+  { label: 'Store settings', items: [sections[6]] },
+  { label: 'Account', items: [sections[7]] },
 ];
 type Section = typeof sections[number]['id'];
 
@@ -56,6 +58,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
   const [editing, setEditing] = useState<Product>();
   const [whatsapp, setWhatsapp] = useState('');
   const [username, setUsername] = useState('');
+  const [subscriptionDates, setSubscriptionDates] = useState<{ start: string; expiry: string; plan: string }>({ start: '', expiry: '', plan: '' });
   const [savingWhatsApp, setSavingWhatsApp] = useState(false);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,6 +122,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
       setProducts(productsResult);
       setWhatsapp(profile?.whatsapp_number || '');
       setUsername(profile?.username || '');
+      setSubscriptionDates({ start: profile?.subscription_started_at || '', expiry: profile?.subscription_expires_at || '', plan: profile?.subscription_plan || '' });
       setProductAccess(access);
       setProductAccessError(access ? '' : 'Product upload policy is missing. Contact an administrator; uploads remain disabled until it is fixed.');
       setPreferredRequestId('');
@@ -329,6 +333,9 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
 
           <div className="p-4 sm:p-8">
             {section === 'Overview' && <>
+              {subscriptionDates.start && subscriptionDates.expiry && <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+                <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-amber-800">{subscriptionDates.plan ? `${subscriptionDates.plan} subscription` : 'Vendor access'}</p><h2 className="mt-1 text-lg font-black text-slate-950">Your access dates</h2><div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-700"><span><strong>Starts:</strong> {new Date(subscriptionDates.start).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium' })}</span><span><strong>Expires:</strong> {new Date(subscriptionDates.expiry).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium' })}</span></div><p className="mt-2 max-w-2xl text-sm leading-5 text-amber-900">Renew before expiry so your adverts stay visible and your store access continues without a gap.</p></div><button type="button" onClick={() => setSection('Product access')} className="rounded-xl border border-amber-300 bg-white px-4 py-2.5 text-sm font-bold text-amber-950">Renew or view plans</button></div>
+              </section>}
               <section className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-violet-200 bg-violet-50 p-5">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-[.18em] text-violet-700">Photo tip</p>
@@ -348,7 +355,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
               <div className="mt-6 grid gap-6 xl:grid-cols-2">
                 <section className="rounded-2xl border border-slate-200 bg-white p-5">
                   <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Recent products</h2><p className="mt-1 text-sm text-slate-500">Your current storefront listings</p></div><button onClick={() => setSection('Products')} className="text-sm font-bold text-violet-700">Manage products &rarr;</button></div>
-                  <div className="mt-4 space-y-3">{products.slice(0, 5).map(product => <div key={product.id} className="flex items-center gap-3"><img src={product.images?.[0]} alt="" className="h-12 w-12 rounded-lg object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{product.title}</p><p className="text-xs text-slate-500">{product.likes_count || 0} likes | {product.available_quantity ?? 0} in stock</p></div><span className="text-xs font-bold">NGN {product.price.toLocaleString()}</span></div>)}{!products.length && <p className="py-6 text-center text-sm text-slate-500">No products published yet.</p>}</div>
+                  <div className="mt-4 space-y-3">{products.slice(0, 5).map(product => <div key={product.id} className="flex items-center gap-3"><img src={product.images?.[0]} alt="" className="h-12 w-12 rounded-lg object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{product.title}</p><p className="text-xs text-slate-500">{product.likes_count || 0} likes | {product.is_custom ? 'Custom · made to order' : `${product.available_quantity ?? 0} in stock`}</p></div><span className="text-xs font-bold">{product.is_custom ? 'Quote on enquiry' : `NGN ${product.price.toLocaleString()}`}</span></div>)}{!products.length && <p className="py-6 text-center text-sm text-slate-500">No products published yet.</p>}</div>
                 </section>
                 <section className="rounded-2xl border border-slate-200 bg-white p-5">
                   <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Recent orders</h2><p className="mt-1 text-sm text-slate-500">Track buyer requests and sales</p></div><button onClick={() => setSection('Orders')} className="text-sm font-bold text-violet-700">View orders &rarr;</button></div>
@@ -383,9 +390,9 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
                         <p className="mt-1 truncate text-xs font-semibold text-violet-700">{product.category} / {product.subcategory || 'No subcategory'}</p>
                         <p className="mt-1 truncate text-xs text-slate-500">{product.likes_count || 0} likes <span className="px-1 text-slate-300">|</span> {product.condition === 'spare-part' ? 'Spare part' : product.condition || 'New'} <span className="px-1 text-slate-300">|</span> {product.location || 'Location not set'}</p>
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-bold text-slate-900">NGN {product.size_prices?.length ? `From ${Math.min(...product.size_prices.map(v => v.price)).toLocaleString()}` : product.price.toLocaleString()}</span>
-                          <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-600">Stock: {product.available_quantity ?? 0}</span>
-                          <span className={`rounded-full px-2 py-1 font-semibold ${(product.available_quantity ?? 0) > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{(product.available_quantity ?? 0) > 0 ? 'Available' : 'Out of stock'}</span>
+                          <span className="font-bold text-slate-900">{product.is_custom ? 'Custom · quote on enquiry' : `NGN ${product.size_prices?.length ? `From ${Math.min(...product.size_prices.map(v => v.price)).toLocaleString()}` : product.price.toLocaleString()}`}</span>
+                          {!product.is_custom && <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-600">Stock: {product.available_quantity ?? 0}</span>}
+                          <span className={`rounded-full px-2 py-1 font-semibold ${product.is_custom ? 'bg-violet-50 text-violet-700' : (product.available_quantity ?? 0) > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{product.is_custom ? 'Made to order' : (product.available_quantity ?? 0) > 0 ? 'Available' : 'Out of stock'}</span>
                         </div>
                       </div>
                     </div>
@@ -404,6 +411,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
               </div>
             </div>}
 
+            {section === 'Custom agreements' && <VendorCustomAgreements/>}
             {section === 'Orders' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center justify-between gap-3"><div><h2 className="text-xl font-black">Orders</h2><p className="mt-1 text-sm text-slate-500">WhatsApp handoffs and order progress</p></div><span className="text-sm text-slate-500">{orders.length} order(s)</span></div>
               <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">New requests appear as pending. Acknowledge orders you can fulfill; reject or cancel if the buyer does not proceed. Stock is deducted only when you confirm a completed sale.</p>

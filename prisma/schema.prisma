@@ -101,11 +101,13 @@ model Vendor {
   maxProducts       Int?    @map("max_products")
   maxProductImages  Int?    @map("max_product_images")
   subscriptionPlan  String? @map("subscription_plan")
+  subscriptionStartedAt String? @map("subscription_started_at")
   allowedCategories String[] @default([]) @map("allowed_categories")
   allowedBrands     String[] @default([]) @map("allowed_brands")
   categoryBrands    Json?    @map("category_brands")
   subscriptionStatus String? @map("subscription_status")
   subscriptionExpiresAt String? @map("subscription_expires_at")
+  listingMode       String   @default("both") @map("listing_mode")
   productPolicy     VendorProductPolicy?
   productRequests   VendorProductRequest[]
   upgradeRequests   VendorUpgradeRequest[]
@@ -132,6 +134,7 @@ model VendorRequest {
   businessDescription String  @map("business_description")
   productMainCategory String  @default("Other Categories") @map("product_main_category")
   productSubcategory  String  @default("Other") @map("product_subcategory")
+  listingMode         String  @default("standard") @map("listing_mode")
   requestedBrand      String  @default("Unbranded") @map("requested_brand")
   logo                String  @default("")
   verificationDocType String  @default("") @map("verification_doc_type")
@@ -326,6 +329,21 @@ model CustomerInquiry {
   @@index([status])
   @@index([createdAt])
   @@map("customer_inquiries")
+}
+
+model VendorCustomAgreement {
+  id             String  @id
+  sortOrder      Int     @default(0) @map("sort_order")
+  vendorId       String  @map("vendor_id")
+  vendorName     String  @default("") @map("vendor_name")
+  vendorUsername String  @default("") @map("vendor_username")
+  buyerName      String  @map("buyer_name")
+  buyerContact   String  @default("") @map("buyer_contact")
+  orderReference String  @default("") @map("order_reference")
+  documentPath   String  @map("document_path")
+  createdAt      String  @map("created_at")
+  @@index([vendorId, createdAt])
+  @@map("vendor_custom_agreements")
 }
 
 model ProductFeedback {

@@ -47,6 +47,7 @@ const inquiryCategories = [
     ['product', 'Product question'],
     ['delivery', 'Payment or delivery'],
     ['report_vendor', 'Report a vendor'],
+    ['report_user', 'Report another user'],
     ['other', 'Other'],
 ];
 
@@ -117,6 +118,36 @@ export default function FAQPageClient({ companyName }: { companyName: string }) 
                 </ul>
                 <p className="mt-5 border-t border-amber-200 pt-4 text-sm font-semibold leading-6 text-amber-950">
                     Remember: {companyName} provides a platform for vendors to sell and shoppers to find and connect with sellers. You contact the vendor directly, so use due diligence when choosing a product and arranging payment or delivery. You can report a vendor to the admin using the form below.
+                </p>
+            </section>
+
+            <section id="custom-order-guidelines" aria-labelledby="custom-order-guidelines-heading" className="mt-7 scroll-mt-24 rounded-3xl border border-violet-200 bg-white p-5 shadow-sm sm:p-7">
+                <p className="text-xs font-bold uppercase tracking-[.18em] text-violet-700">Product types</p>
+                <h2 id="custom-order-guidelines-heading" className="mt-1 text-2xl font-black text-slate-950">Ready to buy or made to order?</h2>
+                <div className="mt-5 grid gap-4 md:grid-cols-2">
+                    <article className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                        <h3 className="font-black text-slate-900">Available product</h3>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">A finished item with a listed price and stock count. You can add it to your cart and send an order request. Confirm availability, payment, and delivery with the seller on WhatsApp before paying.</p>
+                    </article>
+                    <article className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4">
+                        <h3 className="font-black text-violet-950">Custom: Made to order</h3>
+                        <p className="mt-2 text-sm leading-6 text-slate-700">A maker’s design example or creative service, not ready stock. There is no fixed price, stock reservation, cart, or checkout. Use <strong>Discuss custom order</strong> to contact the maker and agree on the work directly.</p>
+                    </article>
+                </div>
+                <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                    <h3 className="font-bold text-amber-950">Before you pay for a custom order</h3>
+                    <p className="mt-2 text-sm leading-6 text-slate-700">Agree the design, materials, measurements, price and deposit, completion date, delivery, inspection, and what happens if the result differs before work starts or money is paid. Keep the messages and payment evidence. Centrafuse does not collect custom-order payments; consumer rights still apply.</p>
+                    <details className="mt-3 rounded-xl border border-amber-200 bg-white p-3">
+                        <summary className="cursor-pointer text-sm font-bold text-amber-950">View the custom order agreement guide</summary>
+                        <div className="mt-3 space-y-3 text-sm leading-6 text-slate-700">
+                            <p>Fill the details in together and make sure both people keep the completed copy. The sample covers the design and reference, materials and measurements, full price and deposits, deadline, delivery, inspection, changes, and how to handle a mismatch or cancellation.</p>
+                            <p><strong>Buying from a distance?</strong> You do not have to meet in person. Both parties can sign the same PDF electronically, or print and exchange clear photos/scans of the signed pages. If that is inconvenient, the maker can send the completed terms on WhatsApp or email and the buyer can reply with their full name, date, and “I agree to these custom order terms.” Keep the whole conversation and each person’s copy.</p>
+                            <p><strong>Admin record:</strong> After both sides confirm, the maker must upload the signed agreement or a clear copy of the written confirmation in the vendor dashboard under <em>Custom agreements</em>. The buyer should keep a copy too. The admin stores this for records; Centrafuse is not a signer, payment holder, or guarantor of the order.</p>
+                            <a href="/faq/custom-order-agreement" target="_blank" rel="noreferrer" className="inline-flex rounded-lg bg-violet-800 px-4 py-2.5 font-bold text-white hover:bg-violet-900">Open printable sample · Save as PDF</a>
+                        </div>
+                    </details>
+                </div>
+                <p className="mt-4 text-sm leading-6 text-slate-600">For official information, read the <a href="https://fccpc.gov.ng/consumers/consumer-rights-responsibilities/rights-responsibilities/" target="_blank" rel="noreferrer" className="font-bold text-violet-800 underline">FCCPC consumer rights guidance</a> and its <a href="https://fccpc.gov.ng/consumers/complaint-handling/" target="_blank" rel="noreferrer" className="font-bold text-violet-800 underline">complaint-handling process</a>. You can report a concerning buyer or seller to the {companyName} admin using the form below.
                 </p>
             </section>
 

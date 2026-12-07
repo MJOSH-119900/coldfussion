@@ -29,7 +29,7 @@ export default function ProductDetailsClient({ product, related, feedback }: {
     const { notify } = useToast();
     const { brand } = useBranding();
     const gallery = (product.images || []).slice(0, 3);
-    const unavailable = (product.available_quantity ?? 0) <= 0;
+    const unavailable = !product.is_custom && (product.available_quantity ?? 0) <= 0;
     const max = product.available_quantity ?? 1;
     const selectedVariant = product.size_prices?.find(v => v.size === selectedSize);
     const selectedPrice = selectedVariant?.price ?? product.price;
@@ -65,7 +65,9 @@ export default function ProductDetailsClient({ product, related, feedback }: {
         if (visitorId)
             void recordEngagement('enquiry', product.id, visitorId);
         const number = (product.vendor_whatsapp || '').replace(/\D/g, '');
-        const message = `Hello! I want to enquire about availability and payment details for:\n${product.title}\nRef: ${product.id}\nRequested quantity: ${quantity}`;
+        const message = product.is_custom
+            ? `Hello! I am interested in discussing a custom order based on your listing:\n${product.title}\nRef: ${product.id}\n\nPlease confirm the design, materials, measurements, final price, any deposit, production timeline, delivery, and what happens if the finished item differs from what we agree. I will review the terms with you directly before arranging payment. This is an enquiry only; ${brand.companyName} does not collect payment for custom orders.`
+            : `Hello! I want to enquire about availability and payment details for:\n${product.title}\nRef: ${product.id}\nRequested quantity: ${quantity}`;
         window.open(`https://wa.me/${number}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
     };
     return (<main className="mx-auto max-w-6xl px-4 py-8 sm:py-12">
@@ -80,11 +82,12 @@ export default function ProductDetailsClient({ product, related, feedback }: {
         <div className="py-2">
           <div className="flex flex-wrap gap-2">
             <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-violet-700">{normalizeProductMainCategory(product.category)}{product.subcategory ? ` · ${product.subcategory}` : ''}</span>
+            {product.is_custom && <span className="rounded-full bg-violet-700 px-3 py-1 text-xs font-black uppercase text-white">Custom: Made to order</span>}
             {product.giveaway && <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700">Giveaway</span>}
             {discounted && <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-700">Slash price</span>}
           </div>
           <h1 className="mt-5 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">{product.title}</h1>
-          <div className="mt-4 flex items-end gap-3"><p className="text-3xl font-black text-violet-700">₦{selectedPrice.toLocaleString()}</p>{discounted && <p className="text-base text-slate-400 line-through">₦{selectedCompare!.toLocaleString()}</p>}</div>
+          <div className="mt-4 flex items-end gap-3"><p className="text-2xl font-black text-violet-700">{product.is_custom ? 'Contact maker for a quote' : `₦${selectedPrice.toLocaleString()}`}</p>{discounted && <p className="text-base text-slate-400 line-through">₦{selectedCompare!.toLocaleString()}</p>}</div>
           {!!product.size_prices?.length && <fieldset className="mt-5">
             <legend className="mb-2 text-sm font-bold text-slate-700">Choose a size</legend>
             <p className="mb-2 text-xs text-slate-500">The price above updates when you select a size.</p>
@@ -101,8 +104,8 @@ export default function ProductDetailsClient({ product, related, feedback }: {
           <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3 text-sm"><p className="font-bold text-slate-900">Sold by {product.vendor_business_name || `${brand.companyName} seller`}</p><Link href={`/vendor/${product.vendor_id}`} className="mt-1 inline-flex items-center gap-1 font-semibold text-violet-700">View seller storefront <FaArrowRight aria-hidden="true" className="h-3 w-3"/></Link></div>
           <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold uppercase text-slate-700">{(product.condition || 'new') === 'spare-part' ? 'Spare part' : product.condition || 'New'}</span>{product.location && <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600"><FaLocationDot aria-hidden="true" className="h-3 w-3 text-rose-500"/> {product.location}</span>}</div>
           <p className="mt-6 leading-7 text-slate-600">{product.description}</p>
-          <p className={`mt-4 text-sm font-semibold ${unavailable ? 'text-red-600' : 'text-emerald-600'}`}>{unavailable ? 'Currently unavailable' : `${product.available_quantity ?? 0} available`}</p>
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3 sm:justify-start sm:gap-6">
+          <p className={`mt-4 text-sm font-semibold ${unavailable ? 'text-red-600' : 'text-emerald-600'}`}>{product.is_custom ? 'Made to order · contact the maker before agreeing on a purchase' : unavailable ? 'Currently unavailable' : `${product.available_quantity ?? 0} available`}</p>
+          {!product.is_custom && <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3 sm:justify-start sm:gap-6">
             <div>
               <p className="text-[11px] font-extrabold uppercase tracking-[.14em] text-slate-500">Quantity</p>
               <p className="mt-0.5 hidden text-xs text-slate-400 sm:block">Choose how many to order</p>
@@ -114,17 +117,17 @@ export default function ProductDetailsClient({ product, related, feedback }: {
               decreaseDisabled={unavailable || quantity <= 1}
               increaseDisabled={unavailable || quantity >= max}
             />
-          </div>
-          <div className="mt-6 grid grid-cols-2 gap-3">
+          </div>}
+          {!product.is_custom && <div className="mt-6 grid grid-cols-2 gap-3">
             <button disabled={unavailable} onClick={() => { const added = addToCart(cartProduct, quantity, selectedSize || undefined); notify(added ? 'success' : 'warning', added ? `${quantity} × ${product.title} added to your cart.` : 'This item is unavailable or the requested quantity exceeds the available stock.', added ? 'Added to cart' : 'Unable to add item'); }} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 font-bold text-slate-800 transition hover:border-violet-500 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><FaCartShopping aria-hidden="true" className="h-5 w-5 text-violet-700"/><span>Add to cart</span></button>
             <button disabled={unavailable} onClick={() => buyNow(cartProduct, quantity, selectedSize || undefined)} className="rounded-xl bg-slate-950 px-4 py-3 font-bold text-white hover:bg-violet-700 disabled:opacity-40">Buy now</button>
-          </div>
+          </div>}
           <div className="mt-3 grid grid-cols-2 gap-3">
             <button onClick={toggleLike} aria-pressed={liked} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ${liked ? 'border-rose-200 bg-rose-500 text-white shadow-sm shadow-rose-200' : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'}`}><FaThumbsUp aria-hidden="true" className={`h-4 w-4 ${liked ? 'text-white' : 'text-rose-500'}`}/>{liked ? 'Liked' : 'Like'} · {likesCount}</button>
             <button onClick={() => { const saved = !isWishlisted(product.id); toggleWishlist(product.id); notify('success', saved ? 'Product saved to your wishlist.' : 'Product removed from your wishlist.', saved ? 'Saved for later' : 'Wishlist updated'); }} aria-pressed={isWishlisted(product.id)} className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ${isWishlisted(product.id) ? 'border-amber-200 bg-amber-400 text-amber-950 shadow-sm shadow-amber-100' : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'}`}><FaHeart aria-hidden="true" className="h-4 w-4 text-rose-500"/><span>{isWishlisted(product.id) ? 'Saved' : 'Wishlist'}</span></button>
           </div>
-          <button onClick={enquireAvailability} disabled={!product.vendor_whatsapp} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-4 font-bold text-white transition hover:bg-emerald-700 disabled:opacity-40">WhatsApp to enquire availability &amp; payment <FaArrowUpRightFromSquare aria-hidden="true" className="h-4 w-4 text-emerald-100"/></button>
-          <p className="mt-3 text-xs text-slate-400">Availability and payment are confirmed directly with the seller. Cart and wishlist stay on this device.</p>
+          <button onClick={enquireAvailability} disabled={!product.vendor_whatsapp} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-4 font-bold text-white transition hover:bg-emerald-700 disabled:opacity-40">{product.is_custom ? 'Discuss a custom order on WhatsApp' : 'WhatsApp to enquire availability & payment'} <FaArrowUpRightFromSquare aria-hidden="true" className="h-4 w-4 text-emerald-100"/></button>
+          <p className="mt-3 text-xs leading-5 text-slate-500">{product.is_custom ? 'This is a maker’s example, not ready stock. Agree the full specification and terms directly with the maker before payment. Centrafuse does not collect payment for custom orders.' : 'Availability and payment are confirmed directly with the seller. Cart and wishlist stay on this device.'}</p>
         </div>
       </div>
       <ProductFeedbackSection productId={product.id} initialFeedback={feedback} />

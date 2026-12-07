@@ -2,7 +2,7 @@ import 'server-only';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createSupabaseAdminClient } from '../server/supabase-admin';
-import { clearAdminBackupStorage } from './admin-backup';
+import { clearAdminResetStorage } from './admin-backup';
 import { resetStoreData } from './json-store';
 
 const LOCAL_UPLOADS_ROOT = path.resolve('./public/uploads');
@@ -30,10 +30,10 @@ export async function resetAdminSite(currentAdminId: string) {
 
     let storageFilesRemoved: number;
     try {
-        storageFilesRemoved = await clearAdminBackupStorage();
+        storageFilesRemoved = await clearAdminResetStorage();
     }
     catch (error) {
-        throw new Error(`Factory reset stopped while clearing uploaded files. Some files may already be gone; restore the downloaded backup before retrying. ${error instanceof Error ? error.message : 'Storage cleanup failed.'}`);
+        throw new Error(`Site reset stopped while clearing shared uploads. Custom agreement PDFs are preserved. Restore the downloaded backup before retrying. ${error instanceof Error ? error.message : 'Storage cleanup failed.'}`);
     }
 
     await fs.rm(LOCAL_UPLOADS_ROOT, { recursive: true, force: true });
@@ -51,7 +51,7 @@ export async function resetAdminSite(currentAdminId: string) {
             deletedAccounts++;
     }
     if (accountErrors.length)
-        throw new Error(`Store data and uploads were cleared, and ${deletedAccounts} other account(s) were deleted, but ${accountErrors.length} account(s) could not be removed: ${accountErrors.join('; ')}`);
+        throw new Error(`Store data and shared uploads were cleared, custom agreement records and PDFs were preserved, and ${deletedAccounts} other login account(s) were deleted, but ${accountErrors.length} account(s) could not be removed: ${accountErrors.join('; ')}`);
 
     return { storageFilesRemoved, deletedAccounts };
 }

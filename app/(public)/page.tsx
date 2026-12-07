@@ -23,7 +23,7 @@ async function StorefrontContent() {
     orders.filter(o => o.status === 'Sold').forEach(o => o.items.forEach((i: any) => sold.set(i.product_id, (sold.get(i.product_id) || 0) + i.quantity)));
     const now = Date.now();
     const activeVendorIds = new Set([...vendors.filter(vendor => fairPage.success
-        ? ['approved', 'active'].includes(String(vendor.status || '')) && vendor.subscription_status === 'active' && Date.parse(String(vendor.subscription_expires_at || '')) > now
+        ? ['approved', 'active'].includes(String(vendor.status || '')) && vendor.subscription_status === 'active' && (!vendor.subscription_started_at || Date.parse(String(vendor.subscription_started_at)) <= now) && Date.parse(String(vendor.subscription_expires_at || '')) > now
         : isVendorAccessActive(vendor)).map(vendor => vendor.vendor_id), ADMIN_STORE_VENDOR_ID]);
     const vendorsById = new Map(vendors.map(vendor => [vendor.vendor_id, vendor]));
     const rawEnriched = products.filter(product => activeVendorIds.has(product.vendor_id)).map(product => {

@@ -108,9 +108,9 @@ export default function BackupManager({ isSuperAdmin = false }: { isSuperAdmin?:
         if (!backupReady || wipeConfirmation !== 'WIPE')
             return;
         const accepted = await confirm({
-            title: 'Permanently reset this site?',
-            message: 'This permanently deletes store records and uploaded files, resets store settings, and removes all other login accounts. Only your current super-admin account remains. The backup does not include Supabase Auth accounts or deployment secrets.',
-            confirmText: 'Reset entire site',
+            title: 'Reset the site and clear storefront content?',
+            message: 'This removes all store records, settings, storefront content, uploads, and other login accounts. Custom order agreement records and PDFs are preserved, as is your current super-admin login. Download a backup first; login accounts are not in the backup.',
+            confirmText: 'Reset site data',
             cancelText: 'Keep current data',
             danger: true,
         });
@@ -134,7 +134,7 @@ export default function BackupManager({ isSuperAdmin = false }: { isSuperAdmin?:
             setBackupReady(false);
             setWipeConfirmation('');
             setFile(null);
-            notify('success', `Site reset complete. Cleared local uploads and ${result.storageFilesRemoved} cloud files, and deleted ${result.deletedAccounts} other accounts. Your super-admin login remains.`, 'Site reset');
+            notify('success', `Site reset complete. Cleared local uploads and ${result.storageFilesRemoved || 0} cloud files, and deleted ${result.deletedAccounts || 0} other login accounts. Custom agreement records and PDFs were preserved; your super-admin login remains.`, 'Site reset');
             router.refresh();
         }
         catch (error) {
@@ -158,21 +158,21 @@ export default function BackupManager({ isSuperAdmin = false }: { isSuperAdmin?:
         {restoreWarning && <p role="alert" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Backup restored, but cleanup needs attention: {restoreWarning}</p>}
       </div>
       {isSuperAdmin && <div className="mt-8 border-t border-red-200 pt-6">
-        <h3 className="font-black text-red-900">Factory reset</h3>
+        <h3 className="font-black text-red-900">Reset site content and accounts</h3>
         <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-900">
           <p className="font-bold">This permanently erases:</p>
           <ul className="mt-1 list-disc pl-5">
-            <li>Products, vendors, applications, orders, reports, analytics, inbox messages, reviews, and announcements</li>
-            <li>Store settings, music, all local uploads, all Supabase Storage files, and private vendor verification documents</li>
+            <li>Products, vendors, applications, orders, reports, analytics, inbox messages, reviews, announcements, and store settings</li>
+            <li>About, branding, banner, and music content, local uploads, shared Supabase Storage files, and private vendor application documents</li>
             <li>All other Supabase login accounts; your current super-admin account is kept</li>
           </ul>
-          <p className="mt-2">Database schema, deployment secrets, and the current super-admin login are not deleted. A backup cannot restore deleted login accounts. Download and securely keep a backup before continuing.</p>
+          <p className="mt-2">Custom order agreement records and PDFs, database schema, deployment secrets, and your current super-admin login are kept. Agreement PDFs stay in private storage. Download and securely keep a full backup before continuing; login accounts are not included in backups.</p>
         </div>
         <button type="button" disabled={backupDownloading} onClick={() => void downloadBackup()} className="mt-4 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 disabled:opacity-50">{backupDownloading ? 'Preparing backup…' : backupReady ? 'Download another backup' : 'Download backup to unlock reset'}</button>
         {backupReady && <p role="status" className="mt-2 text-sm text-emerald-800">Backup prepared. Type WIPE below within 15 minutes to enable the reset.</p>}
         <label htmlFor="factory-reset-confirmation" className="mt-4 block text-sm font-bold text-slate-800">Type WIPE to confirm</label>
         <input id="factory-reset-confirmation" autoComplete="off" spellCheck={false} value={wipeConfirmation} onChange={event => setWipeConfirmation(event.target.value)} className="mt-2 block w-full rounded-xl border border-red-300 px-3 py-3 text-sm" placeholder="WIPE"/>
-        <button type="button" disabled={!backupReady || wipeConfirmation !== 'WIPE' || resetting} onClick={() => void resetSite()} className="mt-4 rounded-xl bg-red-700 px-5 py-3 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50">{resetting ? 'Resetting site…' : 'Permanently reset entire site'}</button>
+        <button type="button" disabled={!backupReady || wipeConfirmation !== 'WIPE' || resetting} onClick={() => void resetSite()} className="mt-4 rounded-xl bg-red-700 px-5 py-3 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50">{resetting ? 'Resetting site data…' : 'Permanently reset site data'}</button>
       </div>}
     </section>;
 }

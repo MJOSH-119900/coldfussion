@@ -10,6 +10,7 @@ import { readJson, writeJson, type JsonFileName } from './json-store';
 const DATA_FILES: JsonFileName[] = [
     'vendors.json',
     'vendor_requests.json',
+    'custom_agreements.json',
     'products.json',
     'orders.json',
     'analytics.json',
@@ -21,7 +22,7 @@ const DATA_FILES: JsonFileName[] = [
     'customer_inquiries.json',
     'product_feedback.json',
 ];
-const OPTIONAL_LEGACY_DATA_FILES: JsonFileName[] = ['customer_inquiries.json', 'product_feedback.json'];
+const OPTIONAL_LEGACY_DATA_FILES: JsonFileName[] = ['customer_inquiries.json', 'product_feedback.json', 'custom_agreements.json'];
 const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
 const MAX_TOTAL_UNCOMPRESSED_BYTES = 250 * 1024 * 1024;
 const MAX_ENTRY_BYTES = 75 * 1024 * 1024;
@@ -113,11 +114,12 @@ async function listStorageObjectPaths(bucket: BackupStorageBucket) {
     return listDirectory('');
 }
 
-export async function clearAdminBackupStorage() {
+export async function clearAdminResetStorage() {
     const client = createSupabaseAdminClient().storage;
     let removed = 0;
     for (const bucket of STORAGE_BUCKETS) {
-        const paths = await listStorageObjectPaths(bucket);
+        const paths = (await listStorageObjectPaths(bucket)).filter(objectPath =>
+            bucket !== VENDOR_VERIFICATION_BUCKET || !objectPath.startsWith('custom-order-agreements/'));
         for (let offset = 0; offset < paths.length; offset += 1000) {
             const batch = paths.slice(offset, offset + 1000);
             const { error } = await client.from(bucket).remove(batch);

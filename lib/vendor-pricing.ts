@@ -1,5 +1,5 @@
 export type VendorPlanKey = 'daily' | 'weekly' | 'monthly' | 'annually';
-export type VendorAddonKey = 'extra_category' | 'extra_slots' | 'extra_image_views' | 'featured_boost';
+export type VendorAddonKey = 'extra_category' | 'extra_slots' | 'extra_image_views' | 'featured_boost' | 'both_listing_modes';
 
 export type VendorPricingSettings = {
     plans: Record<VendorPlanKey, { label: string; price: number; duration_days: number; enabled: boolean; max_products: number; max_product_images: number }>;
@@ -19,6 +19,7 @@ export const DEFAULT_VENDOR_PRICING: VendorPricingSettings = {
         extra_slots: { label: 'Five slots in a category', price: 300, duration_days: 0, enabled: true, quantity: 5 },
         extra_image_views: { label: 'Extra images per product', price: 250, duration_days: 0, enabled: true, quantity: 1 },
         featured_boost: { label: 'Featured product boost', price: 500, duration_days: 7, enabled: true, quantity: 1 },
+        both_listing_modes: { label: 'Unlock both listing types', price: 500, duration_days: 0, enabled: true, quantity: 1 },
     },
     vendor_overrides: {},
 };

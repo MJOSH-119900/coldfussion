@@ -22,6 +22,7 @@ export interface Product {
     vendor_business_name?: string;
     location?: string;
     condition?: 'new' | 'used' | 'spare-part';
+    is_custom?: boolean;
     detail_gallery_enabled?: boolean;
     is_latest?: boolean;
     is_top_selling?: boolean;
@@ -57,6 +58,7 @@ export interface VendorProductRequest {
     };
 }
 export interface VendorProductAccess {
+    listing_mode?: 'standard' | 'custom' | 'both';
     main_category: string;
     subcategory: string;
     initial_permission_available: boolean;
@@ -137,7 +139,7 @@ export interface OwnerAbout {
 export interface CustomerInquiry {
     id: string;
     whatsapp: string;
-    category: 'general' | 'product' | 'delivery' | 'report_vendor' | 'other';
+    category: 'general' | 'product' | 'delivery' | 'report_vendor' | 'report_user' | 'other';
     message: string;
     created_at: string;
     status: 'new' | 'read';

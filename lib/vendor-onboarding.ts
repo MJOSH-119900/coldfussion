@@ -37,13 +37,15 @@ export function isVendorSubscriptionActive(vendor: {
     access_expires_at?: string | null;
     subscription_status?: string | null;
     subscription_expires_at?: string | null;
+    subscription_started_at?: string | null;
 }, now = Date.now()) {
     if (vendor.subscription_status == null && vendor.subscription_expires_at == null) {
         return isVendorAccessActive(vendor, now);
     }
     if (vendor.subscription_status !== 'active' || !vendor.subscription_expires_at) return false;
     const expiresAt = Date.parse(vendor.subscription_expires_at);
-    return Number.isFinite(expiresAt) && expiresAt > now && ['approved', 'active'].includes(String(vendor.status || ''));
+    const startsAt = vendor.subscription_started_at ? Date.parse(vendor.subscription_started_at) : Number.NaN;
+    return Number.isFinite(expiresAt) && expiresAt > now && (!Number.isFinite(startsAt) || startsAt <= now) && ['approved', 'active'].includes(String(vendor.status || ''));
 }
 
 export function isPublicProductOwner(vendorId: string, vendors: Array<{
@@ -52,6 +54,7 @@ export function isPublicProductOwner(vendorId: string, vendors: Array<{
     access_expires_at?: string | null;
     subscription_status?: string | null;
     subscription_expires_at?: string | null;
+    subscription_started_at?: string | null;
 }>, now = Date.now()) {
     return vendorId === ADMIN_STORE_VENDOR_ID ||
         vendors.some(vendor => vendor.vendor_id === vendorId && isVendorSubscriptionActive(vendor, now));

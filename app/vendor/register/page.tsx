@@ -25,6 +25,10 @@ const businessFields = [
 
 const fieldClass = 'mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-100';
 
+function cleanGmailUsername(value: string) {
+    return value.replace(/\s+/g, '').replace(/@gmail\.com$/i, '').replace(/@.*$/, '').replace(/[^a-zA-Z0-9.]/g, '').slice(0, 30);
+}
+
 export default function VendorRegister() {
     const { notify } = useToast();
     const { brand } = useBranding();
@@ -38,6 +42,9 @@ export default function VendorRegister() {
     const [invitationSent, setInvitationSent] = useState(false);
     const [setupLink, setSetupLink] = useState('');
     const [applicationEmail, setApplicationEmail] = useState('');
+    const [emailUsername, setEmailUsername] = useState('');
+    const [confirmEmailUsername, setConfirmEmailUsername] = useState('');
+    const [submittedPayment, setSubmittedPayment] = useState<{ required: boolean; amount: number }>({ required: false, amount: 0 });
     const [requestingSetupLink, setRequestingSetupLink] = useState(false);
     const [setupRequestMessage, setSetupRequestMessage] = useState('');
     const [setupRequestWhatsappUrl, setSetupRequestWhatsappUrl] = useState('');
@@ -132,7 +139,9 @@ export default function VendorRegister() {
             setWhatsappUrl(result.whatsappUrl || '');
             setInvitationSent(Boolean(result.invitationSent));
             setSetupLink(result.setupLink || '');
-            setApplicationEmail(`${String(new FormData(form).get('email_username') || '').trim()}@gmail.com`);
+            const submittedEmailUsername = cleanGmailUsername(String(new FormData(form).get('email_username') || '')).toLowerCase();
+            setApplicationEmail(`${submittedEmailUsername}@gmail.com`);
+            setSubmittedPayment({ required: onboardingSettings.payment_enabled, amount: onboardingSettings.payment_amount });
             setStep(3);
             notify('success', 'Your seller application has been received.', 'Application submitted');
         }
@@ -165,6 +174,7 @@ export default function VendorRegister() {
             </div>
             <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">Grow your business with {brand.companyName}.</h1>
             <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-600 sm:text-base">Submit your business details and verification documents. We aim to review applications within 24 hours on workdays. Your vendor account is enabled after admin approval.</p>
+            <p className="mt-3 max-w-3xl rounded-xl border border-violet-100 bg-white/80 px-4 py-3 text-sm font-semibold leading-6 text-violet-900">Centrafuse supports creativity: showcase ready-to-buy products or share your original ideas as made-to-order designs.</p>
             <div aria-label="Vendor application steps" className="mt-6 flex flex-wrap gap-2 text-xs font-semibold">
               {[
                 { number: '01', label: 'Register', active: !done && step === 1 },
@@ -180,6 +190,9 @@ export default function VendorRegister() {
               <span aria-hidden="true" className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><FaCheck className="h-5 w-5"/></span>
               <h2 className="mt-4 text-2xl font-black text-emerald-950">Application received</h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-900">Your application {requestId ? `(${requestId}) ` : ''}has been received. The administrator will review your business documents and payment, if required. {setupLink ? 'Use the private setup link below to create your password. Sign in after your application is approved.' : invitationSent ? 'Use the secure password setup link sent to the Gmail address you provided. Sign in after your application is approved.' : 'Account setup instructions will be provided after your application is reviewed. Sign in once it has been approved.'}</p>
+              {submittedPayment.required
+                ? <p className="mt-3 max-w-2xl rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950"><strong>Receipt submitted · payment pending verification.</strong> Your {brand.companyName} access period starts only after the administrator verifies the receipt and approves your application. After you sign in, your dashboard will show the subscription start and expiry dates. Renew early to keep your listings visible without a gap.</p>
+                : <p className="mt-3 max-w-2xl rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700">No application payment is required. Your access period starts after the administrator approves your application; the dashboard will show its start and expiry dates.</p>}
               {setupLink && <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4"><p className="font-bold text-amber-950">Set up your password</p><p className="mt-1 text-sm text-amber-900">This private setup link expires in 24 hours and can only be used once.</p><a href={setupLink} className="mt-3 inline-flex rounded-lg bg-violet-700 px-4 py-2.5 text-sm font-bold text-white">Continue to password setup</a></div>}
               {whatsappUrl
                 ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-4 focus:ring-emerald-200">Share application on WhatsApp <FaArrowUpRightFromSquare aria-hidden="true" className="h-3.5 w-3.5 text-emerald-100"/></a>
@@ -229,7 +242,7 @@ export default function VendorRegister() {
                   {businessFields.map(field => <label key={field.name} className="block text-sm font-bold text-slate-700">
                     {field.label}
                     {field.name === 'email_username' || field.name === 'confirm_email_username'
-                      ? <><div className={`mt-2 flex overflow-hidden rounded-xl border bg-slate-50 focus-within:border-violet-500 focus-within:ring-4 focus-within:ring-violet-100 ${fieldErrors[field.name] ? 'border-red-400' : 'border-slate-200'}`}><input required name={field.name} type="text" minLength={6} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9.]{4,28}[A-Za-z0-9]" title="Use 6 to 30 Gmail username characters: letters, numbers, and periods. Do not use consecutive periods." placeholder={field.placeholder} autoComplete={field.autoComplete} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className="min-w-0 flex-1 bg-transparent px-4 py-3 text-slate-900 outline-none placeholder:text-slate-400"/><span className="flex items-center border-l border-slate-200 bg-violet-50 px-3 text-sm font-bold text-violet-800">@gmail.com</span></div>{field.name === 'email_username' && <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">Enter only the name before @gmail.com. Re-enter it below to catch typing mistakes.</span>}{fieldErrorText(field.name)}</>
+                      ? <><div className={`mt-2 flex overflow-hidden rounded-xl border bg-slate-50 focus-within:border-violet-500 focus-within:ring-4 focus-within:ring-violet-100 ${fieldErrors[field.name] ? 'border-red-400' : 'border-slate-200'}`}><input required name={field.name} type="text" minLength={6} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9.]{4,28}[A-Za-z0-9]" title="Use 6 to 30 Gmail username characters: letters, numbers, and periods. Do not use consecutive periods." placeholder={field.placeholder} autoComplete={field.autoComplete} value={field.name === 'email_username' ? emailUsername : confirmEmailUsername} onChange={event => { const clean = cleanGmailUsername(event.currentTarget.value); if (field.name === 'email_username') setEmailUsername(clean); else setConfirmEmailUsername(clean); }} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className="min-w-0 flex-1 bg-transparent px-4 py-3 text-slate-900 outline-none placeholder:text-slate-400"/><span className="flex items-center border-l border-slate-200 bg-violet-50 px-3 text-sm font-bold text-violet-800">@gmail.com</span></div>{field.name === 'email_username' && <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">Enter only the name before @gmail.com. Spaces and email domains are removed as you type.</span>}{fieldErrorText(field.name)}</>
                       : <><input required name={field.name} type={field.type} placeholder={field.placeholder} autoComplete={field.autoComplete} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className={`${fieldClass} ${fieldErrors[field.name] ? 'border-red-400' : ''}`}/>{field.name === 'whatsapp_number' && <span className="mt-1 block text-xs font-normal text-slate-500">Use an active WhatsApp number with country code; buyers need it to contact you at checkout.</span>}{fieldErrorText(field.name)}</>}
                   </label>)}
                 </div>
@@ -239,6 +252,15 @@ export default function VendorRegister() {
                   <span className="mt-1.5 block text-xs font-normal text-slate-500">A clear description helps us understand your products and business.</span>
                   {fieldErrorText('business_description')}
                 </label>
+                <fieldset className="mt-5 rounded-2xl border border-violet-100 bg-violet-50/60 p-4 sm:p-5">
+                  <legend className="px-1 text-sm font-black text-slate-900">Choose your listing type <span className="text-red-600">*</span></legend>
+                  <p className="text-xs leading-5 text-slate-600">Your dashboard will show the matching product form. You can request an upgrade later to unlock both types.</p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label className="flex cursor-pointer gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm"><input required type="radio" name="listing_mode" value="standard" defaultChecked className="mt-1 accent-violet-700"/><span><b>Ready-to-buy products</b><span className="mt-1 block text-xs leading-5 text-slate-600">Set a price and available stock for items buyers can order.</span></span></label>
+                    <label className="flex cursor-pointer gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm"><input required type="radio" name="listing_mode" value="custom" className="mt-1 accent-violet-700"/><span><b>Custom ideas and made-to-order</b><span className="mt-1 block text-xs leading-5 text-slate-600">Showcase designs buyers can discuss with you before any payment.</span></span></label>
+                  </div>
+                </fieldset>
+                {fieldErrorText('listing_mode')}
                 <div className="mt-5 rounded-2xl border border-violet-100 bg-violet-50/60 p-4 sm:p-5">
                   <h3 className="text-sm font-black text-slate-900">Your first product category</h3>
                   <p className="mt-1 text-xs leading-5 text-slate-600">The base plan includes one category, one brand in that category, and five product slots. You can request additional access later.</p>

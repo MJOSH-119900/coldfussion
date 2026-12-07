@@ -5,7 +5,7 @@ import { readJson, updateJson } from './json-store';
 const INQUIRY_LIMIT = 2000;
 const FEEDBACK_LIMIT = 5000;
 const FEEDBACK_PER_PRODUCT_LIMIT = 10;
-const INQUIRY_CATEGORIES: CustomerInquiry['category'][] = ['general', 'product', 'delivery', 'report_vendor', 'other'];
+const INQUIRY_CATEGORIES: CustomerInquiry['category'][] = ['general', 'product', 'delivery', 'report_vendor', 'report_user', 'other'];
 
 function getWhatsAppDigits(value: unknown) {
     return typeof value === 'string' ? value.replace(/\D/g, '') : '';

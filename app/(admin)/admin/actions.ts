@@ -81,7 +81,7 @@ export async function saveVendorPricingAction(input: unknown) {
 
 export async function saveVendorFeatureAvailabilityAction(vendorId: string, itemKey: string, enabled: boolean) {
     await requireAdmin();
-    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(itemKey);
+    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost', 'both_listing_modes'].includes(itemKey);
     if (!keyAllowed || !await prisma.vendor.findUnique({ where: { vendorId }, select: { vendorId: true } })) return { success: false as const, error: 'Choose a valid vendor and pricing item.' };
     await updateJson<Record<string, unknown>>('site_settings.json', current => {
         const pricing = normalizeVendorPricing(current.vendor_pricing);
@@ -97,7 +97,7 @@ export async function saveVendorFeatureAvailabilityAction(vendorId: string, item
 
 export async function saveVendorPriceOverrideAction(vendorId: string, priceKey: string, priceInput: number | null) {
     await requireAdmin();
-    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(priceKey);
+    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost', 'both_listing_modes'].includes(priceKey);
     const price = priceInput == null ? null : Number(priceInput);
     if (!vendorId.trim() || !keyAllowed || (price !== null && (!Number.isInteger(price) || price < 0 || price > 100000000)))
         return { success: false as const, error: 'Enter a valid vendor price override.' };
@@ -126,7 +126,7 @@ export async function updateVendorEntitlementsAction(vendorId: string, input: { 
     const now = new Date();
     const expiry = new Date(now.getTime() + durationDays * 86400000).toISOString();
     try {
-        await prisma.vendor.update({ where: { vendorId }, data: { subscriptionStatus: input.subscriptionStatus === 'inactive' ? 'inactive' : 'active', subscriptionPlan: input.planKey || null, subscriptionExpiresAt: expiry, accessDays: durationDays, accessExpiresAt: expiry, maxProducts, maxProductImages, allowedCategories: categories, allowedBrands: brands, updatedAt: now.toISOString() } });
+        await prisma.vendor.update({ where: { vendorId }, data: { subscriptionStatus: input.subscriptionStatus === 'inactive' ? 'inactive' : 'active', subscriptionPlan: input.planKey || null, subscriptionStartedAt: now.toISOString(), subscriptionExpiresAt: expiry, accessDays: durationDays, accessExpiresAt: expiry, maxProducts, maxProductImages, allowedCategories: categories, allowedBrands: brands, updatedAt: now.toISOString() } });
     } catch { return { success: false as const, error: 'Could not update this vendor’s subscription and entitlements.' }; }
     revalidatePath('/admin'); revalidatePath('/vendor/dashboard'); revalidatePath(`/vendor/${vendorId}`); revalidatePath('/');
     return { success: true as const, expiresAt: expiry, updatedBy: admin.email };
@@ -402,6 +402,7 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
         return { success: false, error: 'You cannot edit another vendor’s product.' };
     const owner = existing?.vendor_id || (session.role !== 'vendor' ? vendorId : session.vendorId);
     if (!owner) return { success: false, error: 'Vendor account is not linked to a valid vendor profile.' };
+    const isCustom = formData.get('is_custom') === 'true';
     const productRecordId = existing?.id || productId || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const title = String(formData.get('title') || '').trim();
     const description = String(formData.get('description') || '').trim();
@@ -426,13 +427,18 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
     let preflightPermission: ReturnType<typeof authorizeVendorProductSubmission> | undefined;
     const vendorEntitlements = owner !== 'admin' ? await prisma.vendor.findUnique({
         where: { vendorId: owner },
-        select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStatus: true, subscriptionExpiresAt: true },
+        select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStatus: true, subscriptionStartedAt: true, subscriptionExpiresAt: true, listingMode: true },
     }) : null;
     if (session.role === 'vendor') {
+        const permittedMode = vendorEntitlements?.listingMode || 'both';
+        if (permittedMode !== 'both' && isCustom !== (permittedMode === 'custom') && (!existing || Boolean(existing.is_custom) !== isCustom))
+            return { success: false, error: `Your vendor account is enabled for ${permittedMode === 'custom' ? 'custom made-to-order' : 'ready-to-buy'} listings. Request the “Unlock both listing types” add-on to switch or use both.` };
         if (vendorEntitlements?.subscriptionStatus && vendorEntitlements.subscriptionStatus !== 'active')
             return { success: false, error: 'Your subscription is not active. Request renewal from the vendor dashboard.' };
         if (vendorEntitlements?.subscriptionExpiresAt && Date.parse(vendorEntitlements.subscriptionExpiresAt) <= Date.now())
             return { success: false, error: 'Your subscription has expired. Request renewal from the vendor dashboard.' };
+        if (vendorEntitlements?.subscriptionStartedAt && Date.parse(vendorEntitlements.subscriptionStartedAt) > Date.now())
+            return { success: false, error: 'Your subscription has not started yet. You can add products when your access start date arrives.' };
         if (vendorEntitlements?.maxProducts != null && !vendorEntitlements.allowedCategories.includes(category))
             return { success: false, error: 'This product category is not unlocked for your vendor account.' };
         if (!existing && vendorEntitlements?.maxProducts != null) {
@@ -504,12 +510,12 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
             productImageBytes.push(bytes);
         }
     }
-    const price = Number(formData.get('price') || 0);
+    const price = isCustom ? 0 : Number(formData.get('price') || 0);
     if (!Number.isFinite(price) || price < 0) return { success: false, error: 'Enter a valid product price.' };
-    const compareRaw = String(formData.get('compare_at_price') ?? '').trim();
-    const sizePricesText = String(formData.get('size_prices_text') || '');
+    const compareRaw = isCustom ? '' : String(formData.get('compare_at_price') ?? '').trim();
+    const sizePricesText = isCustom ? '' : String(formData.get('size_prices_text') || '');
     const sizeLines = sizePricesText.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-    const requiresSizeVariants = (category === 'Fashion and Apparel' && (['Men', 'Women', 'Kids', 'Shoes', 'Traditional Wear', 'Sportswear'].includes(subcategory) || subcategory.startsWith('Shoes - '))) || Boolean(existing?.size_prices?.length && category === existing.category && subcategory === (existing.subcategory || ''));
+    const requiresSizeVariants = !isCustom && ((category === 'Fashion and Apparel' && (['Men', 'Women', 'Kids', 'Shoes', 'Traditional Wear', 'Sportswear'].includes(subcategory) || subcategory.startsWith('Shoes - '))) || Boolean(existing?.size_prices?.length && category === existing.category && subcategory === (existing.subcategory || '')));
     if (requiresSizeVariants && !sizeLines.length) return { success: false, error: 'Add at least one size and its price for clothing and footwear products.' };
     if (!requiresSizeVariants && sizeLines.length) return { success: false, error: 'Size pricing is only available for clothing and footwear categories.' };
     const size_prices = sizeLines.map(line => {
@@ -555,7 +561,7 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
         }));
         return { success: false, error: error instanceof Error ? error.message : 'Could not upload product images.' };
     }
-    const availableQuantity = Math.max(0, Number(formData.get('available_quantity') || 0));
+    const availableQuantity = isCustom ? 0 : Math.max(0, Number(formData.get('available_quantity') || 0));
     const productImages = (uploadedImages.length ? uploadedImages : existing?.images || []).slice(0, imageLimit);
     const product: Product = {
         id: productRecordId,
@@ -566,8 +572,9 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
         price,
         compare_at_price: compare,
         size_prices: size_prices.length ? size_prices : undefined,
+        is_custom: isCustom,
         available_quantity: availableQuantity,
-        is_available: availableQuantity > 0,
+        is_available: isCustom || availableQuantity > 0,
         giveaway: formData.get('giveaway') === 'true',
         giveaway_announcement: String(formData.get('giveaway_announcement') || '').trim() || undefined,
         images: productImages,
@@ -593,12 +600,13 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
             if (productId && !currentExisting) throw new ProductActionError('Product not found.');
             const transactionEntitlements = owner !== 'admin' ? await tx.vendor.findUnique({
                 where: { vendorId: owner },
-                select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStatus: true, subscriptionExpiresAt: true },
+                select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStatus: true, subscriptionStartedAt: true, subscriptionExpiresAt: true },
             }) : null;
             if (uploadedImages.length > (transactionEntitlements?.maxProductImages ?? 3)) throw new ProductActionError('This vendor plan allows fewer photos than selected. Refresh and try again.');
             if (session.role === 'vendor' && transactionEntitlements?.maxProducts != null) {
                 if (transactionEntitlements.subscriptionStatus && transactionEntitlements.subscriptionStatus !== 'active') throw new ProductActionError('Your subscription is not active. Request renewal from the vendor dashboard.');
                 if (transactionEntitlements.subscriptionExpiresAt && Date.parse(transactionEntitlements.subscriptionExpiresAt) <= Date.now()) throw new ProductActionError('Your subscription has expired. Request renewal from the vendor dashboard.');
+                if (transactionEntitlements.subscriptionStartedAt && Date.parse(transactionEntitlements.subscriptionStartedAt) > Date.now()) throw new ProductActionError('Your subscription has not started yet. You can add products when your access start date arrives.');
                 if (!transactionEntitlements.allowedCategories.includes(category)) throw new ProductActionError('This product category is not unlocked for your vendor account.');
             }
             let approvedRequestImage: string | undefined;
@@ -915,7 +923,7 @@ export async function getVendorProductAccessAction(): Promise<VendorProductAcces
             },
             orderBy: { createdAt: 'asc' },
         }),
-        prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionExpiresAt: true } }),
+        prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionExpiresAt: true, listingMode: true } }),
         prisma.product.findMany({ where: { vendorId: session.vendorId }, select: { category: true } }),
         prisma.vendorUpgradeRequest.findMany({ where: { vendorId: session.vendorId, status: 'approved', requestType: { in: ['extra_category', 'extra_slots'] } }, select: { requestedValue: true } }),
     ]);
@@ -940,7 +948,48 @@ export async function getVendorProductAccessAction(): Promise<VendorProductAcces
         category_product_limits: categorySlotLimitsFromRequests(categoryCapacityRequests),
         category_product_usage: categoryProducts.reduce((counts, product) => { counts[product.category] = (counts[product.category] || 0) + 1; return counts; }, {} as Record<string, number>),
         subscription_expires_at: entitlements?.subscriptionExpiresAt,
+        listing_mode: entitlements?.listingMode === 'standard' || entitlements?.listingMode === 'custom' || entitlements?.listingMode === 'both' ? entitlements.listingMode : 'both',
     };
+}
+
+export async function submitCustomOrderAgreementAction(formData: FormData) {
+    const session = await requireVendor();
+    const buyerName = String(formData.get('buyer_name') || '').trim();
+    const buyerContact = String(formData.get('buyer_contact') || '').trim();
+    const orderReference = String(formData.get('order_reference') || '').trim();
+    if (!buyerName || buyerName.length > 120) return { success: false, error: 'Enter the buyer name (up to 120 characters).' };
+    if (buyerContact.length > 120 || orderReference.length > 120) return { success: false, error: 'Buyer contact and order reference must be 120 characters or fewer.' };
+    if (formData.get('both_agreed') !== 'accepted') return { success: false, error: 'Confirm that both buyer and maker agreed to the attached terms.' };
+    let document: Awaited<ReturnType<typeof validateVendorDocumentFile>>;
+    try { document = await validateVendorDocumentFile(formData.get('agreement_file'), 'signed or confirmed agreement'); }
+    catch (error) { return { success: false, error: error instanceof Error ? error.message : 'Choose a valid agreement file.' }; }
+    const id = randomUUID();
+    const documentPath = `custom-order-agreements/${session.vendorId}/${id}${document.extension}`;
+    try {
+        const vendor = await prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { businessName: true, username: true } });
+        if (!vendor) return { success: false, error: 'Your vendor profile could not be found.' };
+        await uploadVendorVerificationFile(documentPath, document.bytes, document.contentType);
+        await prisma.vendorCustomAgreement.create({ data: { id, vendorId: session.vendorId, vendorName: vendor.businessName, vendorUsername: vendor.username, buyerName, buyerContact, orderReference, documentPath, createdAt: new Date().toISOString() } });
+        revalidatePath('/vendor/dashboard');
+        revalidatePath('/admin');
+        return { success: true };
+    } catch (error) {
+        await deleteVendorVerificationFile(documentPath).catch(() => undefined);
+        console.error('Could not save custom order agreement:', error);
+        return { success: false, error: 'Could not save the agreement. Please try again.' };
+    }
+}
+
+export async function getVendorCustomAgreementsAction() {
+    const session = await requireVendor();
+    const rows = await prisma.vendorCustomAgreement.findMany({ where: { vendorId: session.vendorId }, orderBy: { createdAt: 'desc' } });
+    return Promise.all(rows.map(async row => ({ id: row.id, buyer_name: row.buyerName, buyer_contact: row.buyerContact, order_reference: row.orderReference, created_at: row.createdAt, document_url: await createVendorVerificationSignedUrl(row.documentPath) })));
+}
+
+export async function getAdminCustomOrderAgreementsAction() {
+    await requireAdmin();
+    const rows = await prisma.vendorCustomAgreement.findMany({ orderBy: { createdAt: 'desc' } });
+    return Promise.all(rows.map(async row => ({ id: row.id, vendor_name: row.vendorName, vendor_username: row.vendorUsername, buyer_name: row.buyerName, buyer_contact: row.buyerContact, order_reference: row.orderReference, created_at: row.createdAt, document_url: await createVendorVerificationSignedUrl(row.documentPath) })));
 }
 
 type VendorUpgradeType = VendorAddonKey | 'monthly_renewal';
@@ -953,7 +1002,7 @@ async function requireUpgradeRequestVendor() {
 
 export async function createVendorUpgradeRequestAction(typeInput: string, valueInput = '') {
     const session = await requireUpgradeRequestVendor();
-    if (!['monthly_renewal', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(typeInput)) return { success: false, error: 'Choose a valid upgrade.' };
+    if (!['monthly_renewal', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost', 'both_listing_modes'].includes(typeInput)) return { success: false, error: 'Choose a valid upgrade.' };
     const type = typeInput as VendorUpgradeType;
     if (session.renewalOnly && type !== 'monthly_renewal') return { success: false, error: 'Your access expired. Request a monthly renewal to restore the vendor workspace.' };
     const pricing = await readVendorPricing();
@@ -1056,7 +1105,7 @@ export async function getVendorUpgradeRequestsAction() {
     ]);
     const billing = normalizeVendorOnboardingSettings(settings.vendor_application);
     const [vendor, policy, products, pricing] = await Promise.all([
-        prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionExpiresAt: true, subscriptionPlan: true } }),
+        prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStartedAt: true, paymentAuthorizedAt: true, accessExpiresAt: true, subscriptionExpiresAt: true, subscriptionPlan: true } }),
         prisma.vendorProductPolicy.findUnique({ where: { vendorId: session.vendorId }, select: { mainCategory: true } }),
         prisma.product.findMany({ where: { vendorId: session.vendorId }, select: { id: true, category: true, brand: true, title: true, isFeatured: true, featuredUntil: true } }),
         readVendorPricing(),
@@ -1074,7 +1123,9 @@ export async function getVendorUpgradeRequestsAction() {
             try { purchase = JSON.parse(request.requestedValue); } catch { purchase = { value: request.requestedValue }; }
             let activation: { active: boolean; message: string; impressions?: number; clicks?: number } | undefined;
             if (request.status === 'approved') {
-                if (request.requestType === 'extra_slots') {
+                if (request.requestType === 'both_listing_modes') {
+                    activation = { active: true, message: 'Both ready-to-buy and custom made-to-order listing forms are unlocked.' };
+                } else if (request.requestType === 'extra_slots') {
                     const category = purchase.value || 'selected category';
                     const categoryLimit = categoryProductLimits[category];
                     activation = { active: true, message: `+${purchase.quantity || 5} product slots activated for ${category} with no expiry. This category now has a ${categoryLimit ?? 'updated'}-product limit; ${Math.max(0, (categoryLimit || 0) - (categoryProductUsage[category] || 0))} slots remain there.` };
@@ -1131,7 +1182,8 @@ export async function getVendorUpgradeRequestsAction() {
             category_product_usage: categoryProductUsage,
             category_brands: vendor.maxProducts == null ? Object.fromEntries(fallbackCategories.map(category => [category, [...new Set(products.filter(product => product.category === category).map(product => product.brand || 'Unbranded'))].length ? [...new Set(products.filter(product => product.category === category).map(product => product.brand || 'Unbranded'))] : ['Unbranded']])) : vendor.categoryBrands as Record<string, string[]> | null,
             subscription_plan: vendor.subscriptionPlan,
-            subscription_expires_at: vendor.subscriptionExpiresAt,
+            subscription_started_at: vendor.subscriptionStartedAt || vendor.paymentAuthorizedAt,
+            subscription_expires_at: vendor.subscriptionExpiresAt || vendor.accessExpiresAt,
         } : null,
     };
 }
@@ -1207,8 +1259,9 @@ export async function reviewVendorUpgradeRequestAction(id: string, approve: bool
                     }, { productSlots: 0, imagesPerProduct: 0 });
                     const renewedBaseSlots = purchase.quantity || 5;
                     const renewedBaseImages = purchase.maxProductImages || 3;
+                    const currentPeriodActive = Boolean(expiry && Date.parse(expiry) > now.getTime());
                     await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: {
-                        subscriptionStatus: 'active', subscriptionPlan: purchase.planKey || 'monthly', subscriptionExpiresAt: base.toISOString(), status: 'approved', accessDays: duration, accessExpiresAt: base.toISOString(),
+                        subscriptionStatus: 'active', subscriptionPlan: purchase.planKey || 'monthly', subscriptionStartedAt: currentPeriodActive ? (vendor.subscriptionStartedAt || now.toISOString()) : now.toISOString(), subscriptionExpiresAt: base.toISOString(), status: 'approved', accessDays: duration, accessExpiresAt: base.toISOString(),
                         maxProducts: Math.max(publishedCount, renewedBaseSlots + purchasedCapacity.productSlots),
                         maxProductImages: renewedBaseImages + purchasedCapacity.imagesPerProduct,
                         updatedAt: now.toISOString(),
@@ -1233,6 +1286,8 @@ export async function reviewVendorUpgradeRequestAction(id: string, approve: bool
                 } else if (request.requestType === 'extra_image_views') {
                     const planVendor = await ensurePlanEntitlements();
                     await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { maxProductImages: (planVendor.maxProductImages ?? 3) + (purchase.quantity || 1), updatedAt: now.toISOString() } });
+                } else if (request.requestType === 'both_listing_modes') {
+                    await tx.vendor.update({ where: { vendorId: vendor.vendorId }, data: { listingMode: 'both', updatedAt: now.toISOString() } });
                 } else if (request.requestType === 'extra_category') {
                     vendor = await ensurePlanEntitlements();
                     const categories = new Set(vendor.allowedCategories || []);
@@ -1447,7 +1502,7 @@ export async function reviewVendorProductRequestAction(
     return { success: true };
 }
 
-export async function createVendorFromRequestAction(requestId: string, approvedMainCategory?: string, approvedSubcategory?: string, accessDaysInput?: number, paymentAuthorized = false, approvedBrandInput?: string) {
+export async function createVendorFromRequestAction(requestId: string, approvedMainCategory?: string, approvedSubcategory?: string, accessDaysInput?: number, paymentAuthorized = false, approvedBrandInput?: string, accessRangeInput?: { start_date: string; end_date: string }) {
     const adminSession = await requireAdmin();
     const normalizedId = requestId.trim().toUpperCase().replace('-', '');
     if (!/^VREQ\d{4,}$/.test(normalizedId))
@@ -1458,9 +1513,30 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
         return { success: false, error: 'Application ID not found.' };
     if (request.status !== 'pending')
         return { success: false, error: `This application is already ${request.status}.` };
-    const accessDays = Number(accessDaysInput);
-    if (!Number.isInteger(accessDays) || accessDays < 1 || accessDays > 3650)
-        return { success: false, error: 'Assign an access period from 1 to 3,650 days.' };
+    let accessDays = Number(accessDaysInput);
+    let accessStartedAt: string;
+    let accessExpiresAt: string;
+    if (accessRangeInput) {
+        const { start_date: startDate, end_date: endDate } = accessRangeInput;
+        const isValidDate = (value: string) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+            const parsed = new Date(`${value}T00:00:00.000Z`);
+            return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+        };
+        if (!isValidDate(startDate) || !isValidDate(endDate)) return { success: false, error: 'Choose valid start and end dates.' };
+        const startUtc = Date.parse(`${startDate}T00:00:00.000Z`);
+        const endUtc = Date.parse(`${endDate}T00:00:00.000Z`);
+        accessDays = Math.floor((endUtc - startUtc) / 86400000) + 1;
+        if (accessDays < 1 || accessDays > 3650) return { success: false, error: 'Choose a date range from 1 to 3,650 days with the end date on or after the start date.' };
+        accessStartedAt = new Date(`${startDate}T00:00:00+01:00`).toISOString();
+        accessExpiresAt = new Date(`${endDate}T23:59:59.999+01:00`).toISOString();
+    } else {
+        if (!Number.isInteger(accessDays) || accessDays < 1 || accessDays > 3650)
+            return { success: false, error: 'Assign an access period from 1 to 3,650 days.' };
+        const start = new Date();
+        accessStartedAt = start.toISOString();
+        accessExpiresAt = new Date(start.getTime() + accessDays * 86400000).toISOString();
+    }
     if (request.payment_required && !paymentAuthorized)
         return { success: false, error: 'Confirm the uploaded payment receipt before approving this application.' };
     const mainCategory = String(approvedMainCategory ?? request.product_main_category ?? '').trim();
@@ -1529,14 +1605,13 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
     }
 
     const now = new Date().toISOString();
-    const accessExpiresAt = new Date(Date.now() + accessDays * 24 * 60 * 60 * 1000).toISOString();
     const pricing = await readVendorPricing();
     const planMatch = (Object.entries(pricing.plans) as [VendorPlanKey, typeof pricing.plans[VendorPlanKey]][]).find(([, plan]) => plan.enabled && plan.duration_days === accessDays);
     const allowedCategories = [...new Set([...(Array.isArray(existingVendor?.allowed_categories) ? existingVendor.allowed_categories : []), mainCategory])];
     const allowedBrands = [...new Set([...(Array.isArray(existingVendor?.allowed_brands) ? existingVendor.allowed_brands : []), approvedBrand])];
     const categoryBrands = { ...(existingVendor?.category_brands && typeof existingVendor.category_brands === 'object' ? existingVendor.category_brands : {}) } as Record<string, string[]>;
     categoryBrands[mainCategory] = [...new Set([...(Array.isArray(categoryBrands[mainCategory]) ? categoryBrands[mainCategory] : []), approvedBrand])];
-    const vendor = { ...existingVendor, vendor_id: vendorId, username: request.username || '', business_name: request.business_name, owner_name: request.owner_name, email, whatsapp_number: request.whatsapp_number, business_address: request.business_address, business_category: mainCategory, business_description: request.business_description, logo: request.logo || existingVendor?.logo || '', status: 'approved', access_days: accessDays, access_expires_at: accessExpiresAt, payment_authorized_at: request.payment_required ? now : undefined, payment_authorized_by: request.payment_required ? adminSession.email : undefined, max_products: existingVendor?.max_products ?? planMatch?.[1].max_products ?? 5, max_product_images: existingVendor?.max_product_images ?? planMatch?.[1].max_product_images ?? 3, allowed_categories: allowedCategories, allowed_brands: allowedBrands, category_brands: categoryBrands, subscription_status: 'active', subscription_plan: planMatch?.[0], subscription_expires_at: accessExpiresAt, created_at: existingVendor?.created_at || now, updated_at: now };
+    const vendor = { ...existingVendor, vendor_id: vendorId, username: request.username || '', business_name: request.business_name, owner_name: request.owner_name, email, whatsapp_number: request.whatsapp_number, business_address: request.business_address, business_category: mainCategory, business_description: request.business_description, logo: request.logo || existingVendor?.logo || '', status: 'approved', listing_mode: request.listing_mode === 'custom' ? 'custom' : 'standard', access_days: accessDays, access_expires_at: accessExpiresAt, payment_authorized_at: request.payment_required ? now : undefined, payment_authorized_by: request.payment_required ? adminSession.email : undefined, max_products: existingVendor?.max_products ?? planMatch?.[1].max_products ?? 5, max_product_images: existingVendor?.max_product_images ?? planMatch?.[1].max_product_images ?? 3, allowed_categories: allowedCategories, allowed_brands: allowedBrands, category_brands: categoryBrands, subscription_status: 'active', subscription_plan: planMatch?.[0], subscription_started_at: accessStartedAt, subscription_expires_at: accessExpiresAt, created_at: existingVendor?.created_at || now, updated_at: now };
     try {
         await prisma.$transaction(async tx => {
             const claimedRequest = await tx.vendorRequest.updateMany({
@@ -1579,6 +1654,7 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
                 maxProducts: vendor.max_products,
                 maxProductImages: vendor.max_product_images,
                 subscriptionPlan: vendor.subscription_plan,
+                subscriptionStartedAt: vendor.subscription_started_at,
                 allowedCategories: vendor.allowed_categories,
                 allowedBrands: vendor.allowed_brands,
                 categoryBrands: vendor.category_brands,
@@ -1624,7 +1700,7 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
     revalidatePath('/vendor/login');
     return { success: true, vendor };
 }
-export async function approveVendorRequestAction(requestId: string, mainCategory?: string, subcategory?: string, accessDays?: number, paymentAuthorized = false, brand?: string) { return createVendorFromRequestAction(requestId, mainCategory, subcategory, accessDays, paymentAuthorized, brand); }
+export async function approveVendorRequestAction(requestId: string, mainCategory?: string, subcategory?: string, accessDays?: number, paymentAuthorized = false, brand?: string, range?: { start_date: string; end_date: string }) { return createVendorFromRequestAction(requestId, mainCategory, subcategory, accessDays, paymentAuthorized, brand, range); }
 
 export async function resendVendorSetupEmailAction(requestId: string) {
     await requireAdmin();
@@ -1866,7 +1942,7 @@ export async function extendVendorAccessAction(vendorId: string, daysInput: numb
         const previousExpiry = Date.parse(String(vendor.access_expires_at || ''));
         const base = Number.isFinite(previousExpiry) && previousExpiry > now ? previousExpiry : now;
         const expiresAt = new Date(base + days * 24 * 60 * 60 * 1000).toISOString();
-        updatedVendor = { ...vendor, status: 'approved', access_days: Number(vendor.access_days || 0) + days, access_expires_at: expiresAt, subscription_status: 'active', subscription_expires_at: expiresAt };
+        updatedVendor = { ...vendor, status: 'approved', access_days: Number(vendor.access_days || 0) + days, access_expires_at: expiresAt, subscription_status: 'active', subscription_started_at: vendor.subscription_started_at || new Date(now).toISOString(), subscription_expires_at: expiresAt };
         return updatedVendor;
     }), []);
     if (!updatedVendor) return { success: false, error: 'Vendor not found.' };
@@ -1957,7 +2033,8 @@ export async function deleteVendorAction(vendorId: string) {
     return { success: true, warning: [authCleanupWarning, storageCleanupWarning].filter(Boolean).join(' ') || undefined };
 }
 export async function registerVendorAction(data: FormData) {
-    const emailUsername = String(data.get('email_username') || '').trim().toLowerCase();
+    const cleanEmailInput = (value: FormDataEntryValue | null) => String(value || '').replace(/\s+/g, '').replace(/@gmail\.com$/i, '').replace(/@.*$/, '').toLowerCase();
+    const emailUsername = cleanEmailInput(data.get('email_username'));
     const email = `${emailUsername}@gmail.com`;
     const username = String(data.get('username') || '').trim();
     const businessName = String(data.get('business_name') || '').trim();
@@ -1966,12 +2043,13 @@ export async function registerVendorAction(data: FormData) {
     const businessAddress = String(data.get('business_address') || '').trim();
     const businessDescription = String(data.get('business_description') || '').trim();
     const productMainCategory = String(data.get('product_main_category') || '').trim();
+    const listingMode = String(data.get('listing_mode') || '');
     const requestedBrand = String(data.get('requested_brand') || '').trim().replace(/\s+/g, ' ');
     const productSubcategory = normalizeSelectedProductSubcategory(
         String(data.get('product_subcategory') || ''),
         String(data.get('product_subcategory_custom') || ''),
     );
-    const confirmationEmailUsername = String(data.get('confirm_email_username') || '').trim().toLowerCase();
+    const confirmationEmailUsername = cleanEmailInput(data.get('confirm_email_username'));
     const marketplaceConsentAccepted = data.get('marketplace_consent') === 'accepted';
     const logoFile = data.get('business_logo');
     let logoBytes: Buffer | undefined;
@@ -1983,6 +2061,7 @@ export async function registerVendorAction(data: FormData) {
     if (!/^[a-zA-Z0-9._-]{3,30}$/.test(username))
         return { success: false, field: 'username', error: 'Use 3 to 30 letters, numbers, dots, dashes, or underscores.' };
     if (!businessName) return { success: false, field: 'business_name', error: 'Enter the name customers will see for your business.' };
+    if (listingMode !== 'standard' && listingMode !== 'custom') return { success: false, field: 'listing_mode', error: 'Choose ready-to-buy products or custom made-to-order listings.' };
     if (!ownerName) return { success: false, field: 'owner_name', error: 'Enter the full name of the person responsible for this application.' };
     if (!whatsappNumber) return { success: false, field: 'whatsapp_number', error: 'Enter a valid WhatsApp number with country code (10 to 15 digits).' };
     if (!businessAddress) return { success: false, field: 'business_address', error: 'Enter your city and business location.' };
@@ -2079,7 +2158,7 @@ export async function registerVendorAction(data: FormData) {
     const request = {
         request_id: requestId, status: 'pending', username, business_name: businessName, owner_name: ownerName, email,
         whatsapp_number: whatsappNumber, business_address: businessAddress, business_category: productMainCategory,
-        business_description: businessDescription, product_main_category: productMainCategory,
+        business_description: businessDescription, product_main_category: productMainCategory, listing_mode: listingMode,
         product_subcategory: productSubcategory, requested_brand: requestedBrand, logo, verification_doc_type: verificationDocType,
         verification_doc_path: verificationDocPath, payment_receipt_path: paymentReceiptPath,
         payment_required: onboardingSettings.payment_enabled, payment_amount: onboardingSettings.payment_enabled ? onboardingSettings.payment_amount : null,

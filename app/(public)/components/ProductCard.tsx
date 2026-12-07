@@ -12,7 +12,7 @@ export default function ProductCard({ product, compact = false }: {
     const image = product.images?.[0];
     const { addToCart, toggleWishlist, isWishlisted, buyNow } = useCart();
     const { notify } = useToast();
-    const unavailable = (product.available_quantity ?? 0) <= 0;
+    const unavailable = !product.is_custom && (product.available_quantity ?? 0) <= 0;
     const startingVariant = product.size_prices?.length
         ? product.size_prices.reduce((lowest, variant) => variant.price < lowest.price ? variant : lowest)
         : undefined;
@@ -27,6 +27,7 @@ export default function ProductCard({ product, compact = false }: {
           </div>
         </Link>
         <div className="absolute left-3 top-3 flex flex-wrap gap-1">
+          {product.is_custom && <span className="rounded-full bg-violet-700 px-2.5 py-1 text-[10px] font-black uppercase text-white">Custom:</span>}
           {product.is_featured && product.featured_until && Date.parse(product.featured_until) > Date.now() && <span className="rounded-full bg-amber-500 px-2.5 py-1 text-[10px] font-bold uppercase text-white">Featured</span>}
           {product.giveaway && <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-bold uppercase text-white">Giveaway</span>}
           {discounted && <span className="rounded-full bg-red-600 px-2.5 py-1 text-[10px] font-bold uppercase text-white">Slash price</span>}
@@ -46,13 +47,15 @@ export default function ProductCard({ product, compact = false }: {
           {product.giveaway_announcement && <p className="mt-1 line-clamp-1 text-xs font-medium text-emerald-700">{product.giveaway_announcement}</p>}
           {product.giveaway && <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-emerald-600">Giveaway item</p>}
           <div className="mt-2 flex items-end gap-2">
-            <p className="text-lg font-extrabold text-slate-950">{product.size_prices?.length ? `From ₦${displayedPrice.toLocaleString()}` : `₦${displayedPrice.toLocaleString()}`}</p>
+            <p className="text-lg font-extrabold text-slate-950">{product.is_custom ? 'Contact maker for a quote' : product.size_prices?.length ? `From ₦${displayedPrice.toLocaleString()}` : `₦${displayedPrice.toLocaleString()}`}</p>
             {discounted && <p className="text-xs text-slate-400 line-through">₦{displayedCompare!.toLocaleString()}</p>}
           </div>
-          <p className={`mt-1 text-xs ${unavailable ? 'text-red-600' : 'text-emerald-600'}`}>{unavailable ? 'Unavailable' : `${product.available_quantity ?? 0} available`}</p>
+          <p className={`mt-1 text-xs ${unavailable ? 'text-red-600' : 'text-emerald-600'}`}>{product.is_custom ? 'Made to order · inquiry only' : unavailable ? 'Unavailable' : `${product.available_quantity ?? 0} available`}</p>
           <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-600"><FaHeart aria-hidden="true" className="h-3 w-3 text-rose-500"/> {product.likes_count || 0} likes</p>
         </Link>
-        {!compact && (<div className="mt-3 grid grid-cols-2 gap-2">
+        {!compact && (product.is_custom
+          ? <Link href={`/product/${product.id}`} className="mt-3 inline-flex w-full items-center justify-center rounded-lg bg-violet-700 px-3 py-2.5 text-xs font-bold text-white hover:bg-violet-800">Discuss custom order</Link>
+          : <div className="mt-3 grid grid-cols-2 gap-2">
             <button disabled={unavailable} onClick={() => { const firstSize = product.size_prices?.[0]; const chosen = firstSize ? { ...product, price: firstSize.price, compare_at_price: firstSize.compare_at_price ?? product.compare_at_price } : product; const added = addToCart(chosen, 1, firstSize?.size); notify(added ? 'success' : 'warning', added ? `${product.title}${firstSize ? ` (${firstSize.size})` : ''} added to your cart.` : 'This item is unavailable or you already have the maximum available quantity in your cart.', added ? 'Added to cart' : 'Quantity limit reached'); }} className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold text-slate-800 transition hover:border-violet-400 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><FaCartShopping aria-hidden="true" className="h-4 w-4 text-violet-700"/><span>Add to cart</span></button>
             <button disabled={unavailable} onClick={() => { const firstSize = product.size_prices?.[0]; const chosen = firstSize ? { ...product, price: firstSize.price, compare_at_price: firstSize.compare_at_price ?? product.compare_at_price } : product; buyNow(chosen, 1, firstSize?.size); }} className="rounded-lg bg-slate-950 px-2 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-40">Buy now</button>
           </div>)}

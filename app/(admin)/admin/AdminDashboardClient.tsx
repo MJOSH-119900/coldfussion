@@ -40,6 +40,7 @@ import AccountPasswordSecurity from '../../components/PasswordSecurity';
 import { useBranding } from '../../(public)/components/BrandingProvider';
 import VendorProductRequestsManager from './components/VendorProductRequestsManager';
 import VendorUpgradeRequestsManager from './components/VendorUpgradeRequestsManager';
+import CustomOrderAgreementsManager from './components/CustomOrderAgreementsManager';
 import AccountRecoveryManager from './components/AccountRecoveryManager';
 import NotificationManager from './components/NotificationManager';
 import AdminSettingsSection from './components/AdminSettingsSection';
@@ -51,7 +52,7 @@ import { FaArrowRight, FaArrowUpRightFromSquare, FaBars, FaBell, FaBoxOpen, FaCh
 const VENDOR_LIST_PAGE_SIZE = 20;
 const navGroups = [
     { label: 'Dashboard', items: ['Overview'] },
-    { label: 'Store management', items: ['Vendors', 'Vendor Add-ons', 'Products', 'Vendor Product Requests', 'Orders', 'Giveaways'] },
+    { label: 'Store management', items: ['Vendors', 'Vendor Add-ons', 'Products', 'Vendor Product Requests', 'Custom agreements', 'Orders', 'Giveaways'] },
     { label: 'Insights', items: ['Analytics', 'Reports'] },
     { label: 'Customer care', items: ['Inbox', 'Notifications'] },
     { label: 'Administration', items: ['Settings', 'Backups', 'Storage usage', 'Security', 'Sub-admins'] },
@@ -62,6 +63,7 @@ const navIcons: Record<string, IconType> = {
     'Vendor Add-ons': FaPuzzlePiece,
     Products: FaBoxOpen,
     'Vendor Product Requests': FaClipboardList,
+    'Custom agreements': FaShieldHalved,
     Orders: FaReceipt,
     Giveaways: FaGift,
     Analytics: FaChartLine,
@@ -338,6 +340,7 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
             {section === 'Settings' && <AdminSettingsSection brand={brand} banners={bannerSettings} about={ownerAbout} music={musicTracks} products={allProducts} productsLoading={productsLoading}/>}
             {section === 'Vendor Add-ons' && <VendorUpgradeRequestsManager />}
             {section === 'Vendor Product Requests' && <VendorProductRequestsManager />}
+            {section === 'Custom agreements' && <CustomOrderAgreementsManager />}
             {section === 'Orders' && <OrdersSection />}
             {section === 'Analytics' && (productsLoading ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Loading product analytics…</p> : dashboardDataError ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">Analytics data could not be loaded. Use Retry dashboard data above.</p> : <AnalyticsSection products={allProducts}/>)}
             {section === 'Reports' && <ReportsSection />}
@@ -371,7 +374,7 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
                 </div>
 
                 <div id="admin-products-list" className="overflow-x-auto" aria-busy={productsLoading}>
-                  <table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-400"><th className="px-3 py-3">Product</th><th className="px-3 py-3">Availability</th><th className="px-3 py-3">Price</th><th className="px-3 py-3">Flags</th><th className="px-3 py-3 text-right">Actions</th></tr></thead><tbody key={safePage} className="product-page-in">{!productsLoading && productLoadError && <tr><td colSpan={5} className="px-4 py-8 text-center text-sm text-rose-700">Could not load products: {productLoadError}</td></tr>}{!productsLoading && !productLoadError && !searchedProducts.length && <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-500">{allProducts.length ? 'No products match these filters.' : 'No products have been added yet.'}</td></tr>}{productsLoading && paginatedProducts.length === 0 ? Array.from({length: 5}, (_, index) => <tr key={`loading-${index}`} aria-hidden="true" className="border-b border-slate-100"><td className="px-3 py-4"><div className="flex items-center gap-3"><div className="h-11 w-11 animate-pulse rounded-lg bg-slate-200"/><div className="space-y-2"><div className="h-3 w-36 animate-pulse rounded bg-slate-200"/><div className="h-2 w-24 animate-pulse rounded bg-slate-100"/></div></div></td><td className="px-3 py-4"><div className="h-3 w-24 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="h-3 w-20 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="h-5 w-16 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="ml-auto h-7 w-20 animate-pulse rounded bg-slate-100"/></td></tr>) : paginatedProducts.map(p => <tr key={p.id} className="border-b border-slate-100 transition-colors duration-200 hover:bg-slate-50"><td className="px-3 py-4"><div className="flex items-center gap-3"><img src={p.images?.[0]} alt="" loading="lazy" className="h-11 w-11 rounded-lg object-cover"/><div><p className="font-bold">{p.title}</p><p className="flex items-center gap-1 text-xs text-slate-400">{p.category} · <FaHeart aria-hidden="true" className="h-3 w-3 text-rose-400"/> {p.likes_count || 0} likes{p.size_prices?.length ? ` · ${p.size_prices.length} sizes` : ''}</p></div></div></td><td className="px-3 py-4"><span className={p.is_available ? 'text-emerald-600' : 'text-red-600'}>{p.is_available ? `${p.available_quantity || 0} available` : 'Unavailable'}</span></td><td className="px-3 py-4"><span className="font-black">₦{p.size_prices?.length ? `From ₦${Math.min(...p.size_prices.map(v => v.price)).toLocaleString()}` : `₦${p.price.toLocaleString()}`}</span>{p.compare_at_price && <span className="ml-2 text-xs text-slate-400 line-through">₦{p.compare_at_price.toLocaleString()}</span>}</td><td className="px-3 py-4"><div className="flex flex-wrap gap-1">                  {p.giveaway && <span className="rounded bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">Giveaway</span>}{latestProductIds.has(p.id) && <span className="rounded bg-blue-100 px-2 py-1 text-[10px] font-bold text-blue-700">Latest</span>}{p.is_top_selling && <span className="rounded bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700">Top seller</span>}</div></td><td className="px-3 py-4"><div className="flex items-center justify-end gap-2"><button type="button" onClick={() => void openProductDetails(p)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50">Details</button><button type="button" onClick={() => setEditingProduct(p)} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-800 transition hover:border-violet-400 hover:bg-violet-100">Edit</button><button type="button" disabled={isPending} onClick={() => void handleDelete(p.id)} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-40">Delete</button></div></td></tr>)}</tbody></table>
+                  <table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-400"><th className="px-3 py-3">Product</th><th className="px-3 py-3">Availability</th><th className="px-3 py-3">Price</th><th className="px-3 py-3">Flags</th><th className="px-3 py-3 text-right">Actions</th></tr></thead><tbody key={safePage} className="product-page-in">{!productsLoading && productLoadError && <tr><td colSpan={5} className="px-4 py-8 text-center text-sm text-rose-700">Could not load products: {productLoadError}</td></tr>}{!productsLoading && !productLoadError && !searchedProducts.length && <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-500">{allProducts.length ? 'No products match these filters.' : 'No products have been added yet.'}</td></tr>}{productsLoading && paginatedProducts.length === 0 ? Array.from({length: 5}, (_, index) => <tr key={`loading-${index}`} aria-hidden="true" className="border-b border-slate-100"><td className="px-3 py-4"><div className="flex items-center gap-3"><div className="h-11 w-11 animate-pulse rounded-lg bg-slate-200"/><div className="space-y-2"><div className="h-3 w-36 animate-pulse rounded bg-slate-200"/><div className="h-2 w-24 animate-pulse rounded bg-slate-100"/></div></div></td><td className="px-3 py-4"><div className="h-3 w-24 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="h-3 w-20 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="h-5 w-16 animate-pulse rounded bg-slate-100"/></td><td className="px-3 py-4"><div className="ml-auto h-7 w-20 animate-pulse rounded bg-slate-100"/></td></tr>) : paginatedProducts.map(p => <tr key={p.id} className="border-b border-slate-100 transition-colors duration-200 hover:bg-slate-50"><td className="px-3 py-4"><div className="flex items-center gap-3"><img src={p.images?.[0]} alt="" loading="lazy" className="h-11 w-11 rounded-lg object-cover"/><div><p className="font-bold">{p.title}</p><p className="flex items-center gap-1 text-xs text-slate-400">{p.category} · <FaHeart aria-hidden="true" className="h-3 w-3 text-rose-400"/> {p.likes_count || 0} likes{p.size_prices?.length ? ` · ${p.size_prices.length} sizes` : ''}</p></div></div></td><td className="px-3 py-4"><span className={p.is_custom ? 'font-semibold text-violet-700' : p.is_available ? 'text-emerald-600' : 'text-red-600'}>{p.is_custom ? 'Custom · made to order' : p.is_available ? `${p.available_quantity || 0} available` : 'Unavailable'}</span></td><td className="px-3 py-4"><span className="font-black">{p.is_custom ? 'Quote from maker' : p.size_prices?.length ? `From ₦${Math.min(...p.size_prices.map(v => v.price)).toLocaleString()}` : `₦${p.price.toLocaleString()}`}</span>{!p.is_custom && p.compare_at_price && <span className="ml-2 text-xs text-slate-400 line-through">₦{p.compare_at_price.toLocaleString()}</span>}</td><td className="px-3 py-4"><div className="flex flex-wrap gap-1">{p.is_custom && <span className="rounded bg-violet-100 px-2 py-1 text-[10px] font-bold text-violet-700">Custom</span>}{p.giveaway && <span className="rounded bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700">Giveaway</span>}{latestProductIds.has(p.id) && <span className="rounded bg-blue-100 px-2 py-1 text-[10px] font-bold text-blue-700">Latest</span>}{p.is_top_selling && <span className="rounded bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700">Top seller</span>}</div></td><td className="px-3 py-4"><div className="flex items-center justify-end gap-2"><button type="button" onClick={() => void openProductDetails(p)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-slate-400 hover:bg-slate-50">Details</button><button type="button" onClick={() => setEditingProduct(p)} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-800 transition hover:border-violet-400 hover:bg-violet-100">Edit</button><button type="button" disabled={isPending} onClick={() => void handleDelete(p.id)} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-40">Delete</button></div></td></tr>)}</tbody></table>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-4 sm:px-6">
@@ -424,6 +427,19 @@ type VendorApplicationSummary = {
     setup_link_requested_at?: string;
 };
 
+function lagosDateInputValue(date = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+    const part = (type: string) => parts.find(item => item.type === type)?.value || '';
+    return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+function shiftDateInputValue(value: string, days: number) {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    if (!Number.isFinite(date.getTime())) return value;
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+}
+
 function VendorSection() {
     const { brand } = useBranding();
     const { notify, confirm, prompt } = useToast();
@@ -440,6 +456,9 @@ function VendorSection() {
     const [approvalBrand, setApprovalBrand] = useState('');
     const [onboardingSettings, setOnboardingSettings] = useState<VendorOnboardingSettings>(DEFAULT_VENDOR_ONBOARDING_SETTINGS);
     const [approvalAccessDays, setApprovalAccessDays] = useState('');
+    const [approvalAccessMode, setApprovalAccessMode] = useState<'days' | 'range'>('days');
+    const [approvalAccessStartDate, setApprovalAccessStartDate] = useState(lagosDateInputValue());
+    const [approvalAccessEndDate, setApprovalAccessEndDate] = useState('');
     const [paymentAuthorized, setPaymentAuthorized] = useState(false);
     const [resendingRequestId, setResendingRequestId] = useState('');
     const [generatingSetupLinkRequestId, setGeneratingSetupLinkRequestId] = useState('');
@@ -491,6 +510,10 @@ function VendorSection() {
         setApprovalCustomSubcategory(custom);
         setApprovalBrand(request.requested_brand && request.requested_brand !== 'Unbranded' ? request.requested_brand : '');
         setApprovalAccessDays(String(onboardingSettings.default_access_days || ''));
+        const startDate = lagosDateInputValue();
+        setApprovalAccessStartDate(startDate);
+        setApprovalAccessEndDate(shiftDateInputValue(startDate, Math.max(0, Number(onboardingSettings.default_access_days || 1) - 1)));
+        setApprovalAccessMode('days');
         setPaymentAuthorized(request.payment_status === 'not_required');
         setMessage('');
     };
@@ -503,8 +526,16 @@ function VendorSection() {
                 setMessage('Choose a valid approved main category and subcategory.');
                 return;
             }
+            if (action === 'approve' && approvalAccessMode === 'range' && (!approvalAccessStartDate || !approvalAccessEndDate || approvalAccessEndDate < approvalAccessStartDate)) {
+                setMessage('Choose a valid access start and end date. The end date must be the same day or later.');
+                return;
+            }
+            if (action === 'approve' && approvalAccessMode === 'days' && (!Number.isInteger(Number(approvalAccessDays)) || Number(approvalAccessDays) < 1 || Number(approvalAccessDays) > 3650)) {
+                setMessage('Enter an access period from 1 to 3,650 days.');
+                return;
+            }
             const result = action === 'approve'
-                ? await approveVendorRequestAction(id, approvalMainCategory, normalizedApprovalSubcategory || undefined, Number(approvalAccessDays), paymentAuthorized, approvalBrand)
+                ? await approveVendorRequestAction(id, approvalMainCategory, normalizedApprovalSubcategory || undefined, approvalAccessMode === 'days' ? Number(approvalAccessDays) : undefined, paymentAuthorized, approvalBrand, approvalAccessMode === 'range' ? { start_date: approvalAccessStartDate, end_date: approvalAccessEndDate } : undefined)
                 : await rejectVendorRequestAction(id);
             if (!result.success) {
                 setMessage(result.error || 'Unable to process this application.');
@@ -643,9 +674,17 @@ function VendorSection() {
         <p className="mt-2 text-xs text-slate-600">This category pair becomes the vendor’s initial product permission. You can adjust it before approval.</p>
         <div className="mt-3 flex flex-wrap gap-2"><button disabled={working || !applicationId.trim()} onClick={() => decide('approve')} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{working ? 'Processing…' : 'Approve application'}</button><button disabled={working || !applicationId.trim()} onClick={() => decide('reject')} className="rounded-lg border border-red-200 px-4 py-2 text-xs font-bold text-red-600 disabled:opacity-50">Reject application</button></div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-bold text-slate-800">Access days (trial or paid period)
-            <input required type="number" min="1" max="3650" step="1" value={approvalAccessDays} onChange={event => setApprovalAccessDays(event.target.value)} placeholder="Enter number of days" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3"/>
-          </label>
+          <fieldset className="rounded-xl border border-slate-200 p-4 sm:col-span-2">
+            <legend className="px-1 text-sm font-bold text-slate-800">Vendor access period</legend>
+            <div className="flex flex-wrap gap-4 text-sm">
+              <label className="flex items-center gap-2"><input type="radio" name="approval-access-mode" checked={approvalAccessMode === 'days'} onChange={() => setApprovalAccessMode('days')} className="accent-violet-700"/>Set number of days</label>
+              <label className="flex items-center gap-2"><input type="radio" name="approval-access-mode" checked={approvalAccessMode === 'range'} onChange={() => setApprovalAccessMode('range')} className="accent-violet-700"/>Choose start and end dates</label>
+            </div>
+            {approvalAccessMode === 'days'
+              ? <label className="mt-3 block max-w-sm text-sm font-semibold text-slate-700">Access days (trial or paid period)<input required type="number" min="1" max="3650" step="1" value={approvalAccessDays} onChange={event => setApprovalAccessDays(event.target.value)} placeholder="Enter number of days" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3"/></label>
+              : <div className="mt-3 grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold text-slate-700">Start date<input required type="date" value={approvalAccessStartDate} onChange={event => { const next = event.target.value; setApprovalAccessStartDate(next); if (approvalAccessEndDate < next) setApprovalAccessEndDate(next); }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3"/></label><label className="text-sm font-semibold text-slate-700">End date (inclusive)<input required type="date" min={approvalAccessStartDate} value={approvalAccessEndDate} onChange={event => setApprovalAccessEndDate(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3"/></label></div>}
+            <p className="mt-2 text-xs leading-5 text-slate-500">The subscription starts on the selected start date and expires at the end of the selected end date. For a payment-required application, the receipt must also be verified before approval.</p>
+          </fieldset>
           <label className="text-sm font-bold text-slate-800">Base plan brand
             <input maxLength={80} value={approvalBrand} onChange={event => setApprovalBrand(event.target.value)} placeholder="Brand name or Unbranded" className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3"/>
           </label>

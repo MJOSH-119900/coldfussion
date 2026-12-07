@@ -2,11 +2,12 @@ import 'server-only';
 import { Prisma, type StoreRecord } from '../generated/prisma/client';
 import { prisma } from '../server/db';
 import { secureLegacyAssetUrl } from './asset-url';
+import { decodeProductTags, encodeProductTags } from './product-kind';
 
-export type JsonFileName = 'vendors.json' | 'vendor_requests.json' | 'products.json' | 'orders.json' | 'analytics.json' | 'counters.json' | 'likes.json' | 'auth_otps.json' | 'music.json' | 'music_settings.json' | 'site_settings.json' | 'customer_inquiries.json' | 'product_feedback.json';
+export type JsonFileName = 'vendors.json' | 'vendor_requests.json' | 'custom_agreements.json' | 'products.json' | 'orders.json' | 'analytics.json' | 'counters.json' | 'likes.json' | 'auth_otps.json' | 'music.json' | 'music_settings.json' | 'site_settings.json' | 'customer_inquiries.json' | 'product_feedback.json';
 
 const defaults: Record<JsonFileName, unknown> = {
-    'vendors.json': [], 'vendor_requests.json': [], 'products.json': [],
+    'vendors.json': [], 'vendor_requests.json': [], 'custom_agreements.json': [], 'products.json': [],
     'orders.json': [], 'analytics.json': [], 'counters.json': {}, 'likes.json': [],
     'auth_otps.json': [], 'music.json': [],
     'music_settings.json': { enabled: true, updated_at: null },
@@ -18,7 +19,7 @@ const documentFiles = new Set<JsonFileName>(['counters.json', 'music_settings.js
 export type StoreTransaction = Pick<Prisma.TransactionClient,
     | 'storeRecord' | 'storeSetting' | 'storeCounter' | 'product' | 'vendor' | 'vendorRequest'
     | 'vendorProductPolicy' | 'vendorProductRequest' | 'vendorUpgradeRequest'
-    | 'orderRecord' | 'analyticsEvent' | 'productLike' | 'customerInquiry'
+    | 'orderRecord' | 'analyticsEvent' | 'productLike' | 'customerInquiry' | 'vendorCustomAgreement'
     | 'productFeedback' | 'musicTrack'>;
 
 function collectionName(name: JsonFileName) {
@@ -63,7 +64,9 @@ async function readFromStore<T>(tx: StoreTransaction, name: JsonFileName, fallba
     switch (name) {
         case 'products.json': {
             const rows = await tx.product.findMany({ orderBy: { sortOrder: 'asc' } });
-            values = rows.map(row => ({
+            values = rows.map(row => {
+                const productTags = decodeProductTags(row.tags);
+                return ({
                 id: row.id, vendor_id: row.vendorId, title: row.title, description: row.description,
                 created_at: row.createdAt.toISOString(),
                 price: row.price, compare_at_price: row.compareAtPrice ?? undefined,
@@ -72,7 +75,7 @@ async function readFromStore<T>(tx: StoreTransaction, name: JsonFileName, fallba
                 available_quantity: row.availableQuantity, is_available: row.isAvailable,
                 images: row.images.map(secureLegacyAssetUrl), category: row.category, subcategory: row.subcategory ?? undefined,
                 brand: row.brand,
-                tags: row.tags, likes_count: row.likesCount,
+                tags: productTags.tags, is_custom: productTags.isCustom, likes_count: row.likesCount,
                 vendor_whatsapp: row.vendorWhatsapp, vendor_business_name: row.vendorBusinessName ?? undefined,
                 location: row.location ?? undefined, condition: row.condition ?? undefined,
                 detail_gallery_enabled: row.detailGalleryEnabled, is_latest: row.isLatest,
@@ -81,7 +84,7 @@ async function readFromStore<T>(tx: StoreTransaction, name: JsonFileName, fallba
                 featured_until: row.featuredUntil ?? undefined,
                 related_products_mode: row.relatedProductsMode ?? undefined,
                 related_product_ids: row.relatedProductIds,
-            }));
+            }); });
             break;
         }
         case 'vendors.json': {
@@ -98,11 +101,13 @@ async function readFromStore<T>(tx: StoreTransaction, name: JsonFileName, fallba
                 max_products: row.maxProducts ?? undefined,
                 max_product_images: row.maxProductImages ?? undefined,
                 subscription_plan: row.subscriptionPlan ?? undefined,
+                subscription_started_at: row.subscriptionStartedAt ?? undefined,
                 allowed_categories: row.allowedCategories,
                 allowed_brands: row.allowedBrands,
                 category_brands: row.categoryBrands ?? undefined,
                 subscription_status: row.subscriptionStatus ?? undefined,
                 subscription_expires_at: row.subscriptionExpiresAt ?? undefined,
+                listing_mode: row.listingMode,
             }));
             break;
         }
@@ -114,6 +119,7 @@ async function readFromStore<T>(tx: StoreTransaction, name: JsonFileName, fallba
                 whatsapp_number: row.whatsappNumber, business_address: row.businessAddress,
                 business_category: row.businessCategory, business_description: row.businessDescription,
                 product_main_category: row.productMainCategory, product_subcategory: row.productSubcategory,
+                listing_mode: row.listingMode,
                 requested_brand: row.requestedBrand,
                 verification_doc_type: row.verificationDocType, verification_doc_path: row.verificationDocPath,
                 payment_receipt_path: row.paymentReceiptPath, payment_required: row.paymentRequired,
@@ -128,6 +134,11 @@ async function readFromStore<T>(tx: StoreTransaction, name: JsonFileName, fallba
                 setup_token_used_at: row.setupTokenUsedAt ?? undefined,
                 setup_link_requested_at: row.setupLinkRequestedAt ?? undefined,
             }));
+            break;
+        }
+        case 'custom_agreements.json': {
+            const rows = await tx.vendorCustomAgreement.findMany({ orderBy: { sortOrder: 'asc' } });
+            values = rows.map(row => ({ id: row.id, vendor_id: row.vendorId, vendor_name: row.vendorName, vendor_username: row.vendorUsername, buyer_name: row.buyerName, buyer_contact: row.buyerContact, order_reference: row.orderReference, document_path: row.documentPath, created_at: row.createdAt }));
             break;
         }
         case 'orders.json': {
@@ -246,7 +257,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 images: Array.isArray(data.images) ? data.images.map((image: unknown) => secureLegacyAssetUrl(String(image))) : [], category: String(data.category || 'Other'),
                 subcategory: data.subcategory == null ? null : String(data.subcategory),
                 brand: String(data.brand || 'Unbranded'),
-                tags: Array.isArray(data.tags) ? data.tags.map(String) : [], likesCount: Number(data.likes_count || 0),
+                tags: encodeProductTags(data.tags, Boolean(data.is_custom)), likesCount: Number(data.likes_count || 0),
                 vendorWhatsapp: String(data.vendor_whatsapp || ''), vendorBusinessName: data.vendor_business_name == null ? null : String(data.vendor_business_name),
                 location: data.location == null ? null : String(data.location), condition: data.condition == null ? null : String(data.condition),
                 detailGalleryEnabled: Boolean(data.detail_gallery_enabled), isLatest: Boolean(data.is_latest),
@@ -283,11 +294,13 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 maxProducts: data.max_products == null ? null : Number(data.max_products),
                 maxProductImages: data.max_product_images == null ? null : Number(data.max_product_images),
                 subscriptionPlan: data.subscription_plan == null ? null : String(data.subscription_plan),
+                subscriptionStartedAt: data.subscription_started_at == null ? null : String(data.subscription_started_at),
                 allowedCategories: Array.isArray(data.allowed_categories) ? data.allowed_categories.map(String) : [],
                 allowedBrands: Array.isArray(data.allowed_brands) ? data.allowed_brands.map(String) : [],
                 categoryBrands: data.category_brands == null ? Prisma.JsonNull : asJson(data.category_brands),
                 subscriptionStatus: data.subscription_status == null ? null : String(data.subscription_status),
                 subscriptionExpiresAt: data.subscription_expires_at == null ? null : String(data.subscription_expires_at),
+                listingMode: String(data.listing_mode || 'both'),
                 };
                 await tx.vendor.upsert({
                     where: { vendorId: vendorData.vendorId },
@@ -308,6 +321,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 businessCategory: String(data.business_category || ''), businessDescription: String(data.business_description || ''),
                 productMainCategory: String(data.product_main_category || 'Other Categories'),
                 productSubcategory: String(data.product_subcategory || 'Other'),
+                listingMode: data.listing_mode === 'custom' ? 'custom' : 'standard',
                 requestedBrand: String(data.requested_brand || 'Unbranded'),
                 verificationDocType: String(data.verification_doc_type || ''),
                 verificationDocPath: String(data.verification_doc_path || ''),
@@ -327,6 +341,17 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 setupTokenExpiresAt: data.setup_token_expires_at == null ? undefined : String(data.setup_token_expires_at),
                 setupTokenUsedAt: data.setup_token_used_at == null ? undefined : String(data.setup_token_used_at),
                 setupLinkRequestedAt: data.setup_link_requested_at == null ? undefined : String(data.setup_link_requested_at),
+            })) as any });
+            return;
+        }
+        case 'custom_agreements.json': {
+            await tx.vendorCustomAgreement.deleteMany();
+            if (items.length) await tx.vendorCustomAgreement.createMany({ data: items.map(({ data, index }) => ({
+                id: String(data.id || ''), sortOrder: index, vendorId: String(data.vendor_id || ''),
+                vendorName: String(data.vendor_name || ''), vendorUsername: String(data.vendor_username || ''),
+                buyerName: String(data.buyer_name || ''), buyerContact: String(data.buyer_contact || ''),
+                orderReference: String(data.order_reference || ''), documentPath: String(data.document_path || ''),
+                createdAt: String(data.created_at || new Date().toISOString()),
             })) as any });
             return;
         }

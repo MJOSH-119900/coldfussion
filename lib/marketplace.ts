@@ -42,6 +42,8 @@ export async function createWhatsAppOrders(items: CartItem[], customerName?: str
         const fresh = group.map(i => products.find(p => p.id === i.id)).filter(Boolean) as Product[];
         if (fresh.length !== group.length)
             return { success: false, error: 'One or more products are no longer available.' };
+        if (fresh.some(product => product.is_custom))
+            return { success: false, error: 'Custom listings are inquiry-only and cannot be checked out. Contact the maker to discuss the design and terms.' };
         const requestedByProduct = new Map<string, number>();
         for (const item of group) requestedByProduct.set(item.id, (requestedByProduct.get(item.id) || 0) + item.quantity);
         for (const [productId, requested] of requestedByProduct) {
@@ -258,7 +260,7 @@ export async function getAdminOrdersAction() {
     }));
 }
 export async function getVendorProfileAction() { const session = await requireVendor(); const vendors = await readJson<any[]>('vendors.json', []); const vendor = vendors.find(v => v.vendor_id === session.vendorId); if (!vendor)
-    return null; return { vendor_id: vendor.vendor_id, username: vendor.username || '', business_name: vendor.business_name, whatsapp_number: vendor.whatsapp_number || '' }; }
+    return null; return { vendor_id: vendor.vendor_id, username: vendor.username || '', business_name: vendor.business_name, whatsapp_number: vendor.whatsapp_number || '', subscription_started_at: vendor.subscription_started_at || vendor.payment_authorized_at || vendor.created_at || '', subscription_expires_at: vendor.subscription_expires_at || vendor.access_expires_at || '', subscription_plan: vendor.subscription_plan || '' }; }
 export async function updateVendorWhatsAppAction(number: string) { const session = await requireVendor(); const normalized = normalizeWhatsAppNumber(number); if (!normalized)
     return { success: false, error: 'Enter a valid WhatsApp number with country code.' }; let updated = false; await updateJson<any[]>('vendors.json', vendors => vendors.map(v => { if (v.vendor_id !== session.vendorId)
     return v; updated = true; return { ...v, whatsapp_number: normalized, updated_at: new Date().toISOString() }; }), []); if (!updated)

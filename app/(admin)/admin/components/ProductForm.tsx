@@ -49,6 +49,8 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     const initialRequest = vendorProductAccess?.approved_requests.find(request => request.request_id === permissionId);
     const [title, setTitle] = useState(editProduct?.title || initialRequest?.product_name || '');
     const [description, setDescription] = useState(editProduct?.description || initialRequest?.product_description || '');
+    const selectedListingMode = isAdmin ? 'both' : vendorProductAccess?.listing_mode || 'both';
+    const [isCustom, setIsCustom] = useState(editProduct ? Boolean(editProduct.is_custom) : selectedListingMode === 'custom');
     const { notify } = useToast();
     useEffect(() => { void getUploadLimitsAction().then(setUploadLimits).catch(() => undefined); }, []);
     const planEnabled = Boolean(vendorProductAccess?.plan_enabled);
@@ -56,7 +58,7 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     const planCategories = [...new Set([...(vendorProductAccess?.allowed_categories || []), ...Object.keys(vendorProductAccess?.category_product_limits || {})])];
     const selectedCategoryLimit = vendorProductAccess?.category_product_limits?.[selectedCategory];
     const selectedCategoryUsage = vendorProductAccess?.category_product_usage?.[selectedCategory] || 0;
-    const sizesRequired = requiresSizePricing(selectedCategory, selectedSubcategory, editProduct);
+    const sizesRequired = !isCustom && requiresSizePricing(selectedCategory, selectedSubcategory, editProduct);
     useEffect(() => {
         if (sizesRequired && !sizeVariants.length) {
             setSizeVariants([{ size: '', price, conventional_size: '', compare_at_price: '' }]);
@@ -128,6 +130,10 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     return <form onSubmit={handleSubmit} encType="multipart/form-data" className="admin-product-form max-h-[calc(100dvh-7rem)] overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
     <div className="min-w-0 space-y-5">
     <div><h2 className="text-xl font-bold text-slate-800">{editProduct ? 'Edit product' : 'Add a product'}</h2><p className="mt-1 text-xs text-slate-500">Manage pricing, availability, gallery placement and storefront announcements.</p></div>
+    <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-4">
+      {selectedListingMode === 'both' || isAdmin ? <label className="flex cursor-pointer items-start gap-3 text-sm font-bold text-slate-800"><input type="checkbox" name="is_custom" value="true" checked={isCustom} onChange={event => setIsCustom(event.target.checked)} className="mt-0.5 h-4 w-4 accent-violet-700"/><span>List as a Custom made-to-order item</span></label> : <><input type="hidden" name="is_custom" value={selectedListingMode === 'custom' ? 'true' : 'false'}/><p className="text-sm font-bold text-slate-800">{selectedListingMode === 'custom' ? 'Custom made-to-order listing' : 'Ready-to-buy product listing'}</p></>}
+      <p className="mt-2 pl-7 text-xs leading-5 text-slate-600">Use custom listings for design examples or handmade work that is not in stock. Shoppers contact you to agree on details; custom listings have no price, stock count, cart button, or checkout.</p>
+    </div>
     {!editProduct && vendorProductAccess && !planEnabled && <div className="rounded-xl border border-violet-200 bg-violet-50 p-4">
       <label className="mb-1 block text-sm font-bold text-slate-800">Upload permission</label>
       <select required value={permissionId} onChange={event => handlePermissionChange(event.target.value)} className="w-full rounded-lg border border-violet-200 bg-white px-3 py-2">
@@ -138,10 +144,10 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
       <input type="hidden" name="product_permission_request_id" value={selectedRequest?.request_id || ''}/>
     </div>}
     <div><label className="mb-1 block text-sm font-semibold text-slate-700">Product title</label><input required maxLength={150} name="title" value={title} onChange={event => setTitle(event.target.value)} readOnly={Boolean(selectedRequest)} className="w-full rounded-lg border px-3 py-2 read-only:bg-slate-50"/></div>
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    {!isCustom && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div><label className="mb-1 block text-sm font-semibold text-slate-700">Selling price (₦)</label><input required min="0" step="0.01" type="number" name="price" value={price} onChange={event => updateBasePrice(event.target.value)} placeholder="Enter current selling price" className="w-full rounded-lg border px-3 py-2"/>{sizesRequired && <p className="mt-1 text-xs text-slate-500">This is the first size’s price. Match it to a size in the options below before saving.</p>}</div>
       <div><label className="mb-1 block text-sm font-semibold text-slate-700">Previous price for all sizes (₦)</label><input min="0" step="0.01" type="number" name="compare_at_price" defaultValue={editProduct?.compare_at_price ?? ''} placeholder="Optional — applies to all sizes" className="w-full rounded-lg border px-3 py-2"/><p className="mt-1 text-xs text-slate-500">This is the default slash price for every size. A previous price after a semicolon below overrides it for that size only.</p></div>
-    </div>
+    </div>}
     {sizesRequired && <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-800">Size and price options</h3><p className="mt-1 text-xs leading-5 text-slate-600">The first price is paired with the first size automatically. Add other available sizes and prices below; shoppers choose a size before adding this product to their cart.</p></div><button type="button" onClick={() => setSizeVariants(items => items.length < 20 ? [...items, { size: '', price: '', conventional_size: '', compare_at_price: '' }] : items)} disabled={sizeVariants.length >= 20} className="rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-bold text-violet-800 disabled:opacity-50">+ Add size</button></div>
       <input type="hidden" name="size_prices_text" value={sizeVariants.filter(item => item.size.trim() && item.price.trim()).map(item => `${item.size.trim()} = ${item.price}${item.conventional_size ? ` | ${item.conventional_size}` : ''}${item.compare_at_price ? `; ${item.compare_at_price}` : ''}`).join('\n')}/>
@@ -164,7 +170,9 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
             {selectedSubcategory === 'Other' && <label className="text-sm font-semibold text-slate-700 sm:col-span-2">Specify the product or subcategory<input required maxLength={100} name="subcategory_custom" value={customSubcategory} onChange={event => setCustomSubcategory(event.target.value)} placeholder="For example, handmade baskets" className="mt-1 w-full rounded-lg border px-3 py-2"/></label>}
           </>}
       <div><label className="mb-1 block text-sm font-semibold text-slate-700">Brand</label><input maxLength={80} name="brand" list={`product-brand-options-${currentVendorId}`} defaultValue={editProduct?.brand || ''} placeholder="Brand name (optional; leave blank if unbranded)" className="w-full rounded-lg border px-3 py-2"/><datalist id={`product-brand-options-${currentVendorId}`}>{suggestedBrandsForCategory.map(value => <option key={value} value={value}/>)}</datalist></div>
-      <div><label className="mb-1 block text-sm font-semibold text-slate-700">Available quantity</label><input min="0" type="number" name="available_quantity" defaultValue={editProduct?.available_quantity ?? 0} className="w-full rounded-lg border px-3 py-2"/></div>
+      {isCustom
+        ? <div className="sm:col-span-2"><input type="hidden" name="available_quantity" value="0"/><p className="rounded-lg border border-violet-100 bg-violet-50 px-3 py-2 text-xs text-violet-900">Custom made-to-order listings do not reserve or advertise ready stock.</p></div>
+        : <div><label className="mb-1 block text-sm font-semibold text-slate-700">Available quantity</label><input min="0" type="number" name="available_quantity" defaultValue={editProduct?.available_quantity ?? 0} className="w-full rounded-lg border px-3 py-2"/></div>}
       {vendorProductAccess && <div className="sm:col-span-2"><p className="mt-1 text-xs text-slate-500">Product category and subcategory are fixed by the selected upload permission.</p></div>}
     </div>
 

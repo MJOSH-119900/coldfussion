@@ -104,6 +104,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
     const [filtersOpen, setFiltersOpen] = useState(false);
     const { brand } = useBranding();
     const [activeBanner, setActiveBanner] = useState(0);
+    const [showFirstVisitGuide, setShowFirstVisitGuide] = useState(false);
     const [activeFeatured, setActiveFeatured] = useState(0);
     const [featuredNow, setFeaturedNow] = useState(0);
     const [sponsoredVisitorId, setSponsoredVisitorId] = useState('');
@@ -118,6 +119,15 @@ export default function Storefront({ products, initialFeedProducts = products, b
     const spotlightTouchStartX = useRef<number | null>(null);
     const trackedSponsoredEvents = useRef(new Set<string>());
     const banners = bannerSettings.slides;
+    useEffect(() => {
+        try {
+            if (window.localStorage.getItem('centrafuse-storefront-guide-seen') !== 'true') setShowFirstVisitGuide(true);
+        } catch { setShowFirstVisitGuide(true); }
+    }, []);
+    const closeFirstVisitGuide = () => {
+        setShowFirstVisitGuide(false);
+        try { window.localStorage.setItem('centrafuse-storefront-guide-seen', 'true'); } catch { /* The help link remains available in the footer. */ }
+    };
     const allSponsoredFeaturedProducts = useMemo(
         () => {
             if (!featuredNow) return [];
@@ -326,7 +336,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
             const matchesSearch = !term || matchesProductSearch(term, [p.title, p.description, p.category, p.subcategory || '', p.brand || '', p.vendor_business_name || '', p.location || '', p.condition || 'new', ...(p.tags || [])].join(' '));
             const matchesCondition = condition === 'all' || (p.condition || 'new') === condition;
             const matchesAvailability = !availableOnly || (p.available_quantity ?? 0) > 0;
-            const matchesPrice = Number.isFinite(max) ? p.price <= max : true;
+            const matchesPrice = p.is_custom || (Number.isFinite(max) ? p.price <= max : true);
             return matchesCategory && matchesBrand && matchesSubcategory && matchesSearch && matchesCondition && matchesAvailability && matchesPrice;
         });
         return result.sort((a, b) => {
@@ -335,6 +345,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
             const aFeatured = Boolean(featuredNow && a.is_featured && a.featured_until && Date.parse(a.featured_until) > featuredNow);
             const bFeatured = Boolean(featuredNow && b.is_featured && b.featured_until && Date.parse(b.featured_until) > featuredNow);
             if (aFeatured !== bFeatured) return aFeatured ? -1 : 1;
+            if ((sort === 'price-low' || sort === 'price-high') && Boolean(a.is_custom) !== Boolean(b.is_custom)) return a.is_custom ? 1 : -1;
             if (sort === 'price-low')
                 return a.price - b.price;
             if (sort === 'price-high')
@@ -586,7 +597,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
           <h2 className="mt-2 line-clamp-2 text-3xl font-black sm:text-4xl">{spotlightProduct.title}</h2>
           <p className="mt-3 line-clamp-3 max-w-xl text-sm leading-6 text-slate-300">{spotlightProduct.description}</p>
           <div className="mt-6 flex w-full flex-wrap items-center justify-between gap-3">
-            <p className="text-xl font-black">₦{spotlightProduct.price.toLocaleString()}</p>
+            <p className="text-xl font-black">{spotlightProduct.is_custom ? 'Contact maker for a quote' : `₦${spotlightProduct.price.toLocaleString()}`}</p>
             <div className="flex items-center gap-2">
               <Link href={`/product/${spotlightProduct.id}`} onClick={() => recordSponsoredEvent('sponsored_click', spotlightProduct)} className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-950 hover:bg-violet-100">View product <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-700"/></Link>
             </div>
@@ -637,6 +648,22 @@ export default function Storefront({ products, initialFeedProducts = products, b
       </section>}
       <section className="mt-16 rounded-3xl bg-violet-50 p-6 ring-1 ring-violet-100 sm:flex sm:items-center sm:justify-between sm:gap-6"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-violet-600">Sell on {brand.companyName}</p><h2 className="mt-1 text-2xl font-black text-slate-950">Have products customers will love?</h2><p className="mt-2 text-sm text-slate-600">Apply as a vendor and send your application directly to our admin on WhatsApp.</p></div><Link href="/vendor/register" className="mt-5 inline-flex shrink-0 items-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-violet-700 sm:mt-0">Become a seller <FaArrowRight aria-hidden="true" className="h-3 w-3 text-violet-200"/></Link></section>
 
+      {showFirstVisitGuide && <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm">
+        <section role="dialog" aria-modal="true" aria-labelledby="first-visit-guide-title" className="my-auto w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-2xl">
+          <div className="bg-slate-950 px-6 py-7 text-white sm:px-8">
+            <p className="text-xs font-black uppercase tracking-[.2em] text-violet-300">A quick shopping guide</p>
+            <h2 id="first-visit-guide-title" className="mt-2 text-2xl font-black sm:text-3xl">Know what you’re viewing</h2>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-white/15 bg-white/5 p-4"><p className="font-bold">Available product</p><p className="mt-2 text-sm leading-6 text-slate-300">Finished stock with a listed price and quantity. Add it to your cart, then confirm details and payment directly with the seller.</p></div>
+              <div className="rounded-2xl border border-violet-300/40 bg-violet-500/10 p-4"><p className="font-bold text-violet-100">Custom: Made to order</p><p className="mt-2 text-sm leading-6 text-slate-200">A maker’s example, not ready stock. There is no cart or checkout. Contact the maker and agree on the design, price, timing, and delivery before paying.</p></div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
+            <Link href="/faq#custom-order-guidelines" onClick={closeFirstVisitGuide} className="text-sm font-bold text-violet-800 underline underline-offset-2">Read Help &amp; Safety</Link>
+            <button type="button" onClick={closeFirstVisitGuide} className="rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800">Continue browsing</button>
+          </div>
+        </section>
+      </div>}
       <GiveawayPopup products={products} />
       <footer className="mt-20 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-slate-200 pt-8 text-sm text-slate-500"><span>© {currentYear} {brand.companyName}. Discover something good.</span><Link href="/about" className="font-semibold text-slate-600 hover:text-violet-700">About us</Link><Link href="/faq" className="font-semibold text-slate-600 hover:text-violet-700">Help &amp; safety</Link></footer>
     </main>);
