@@ -19,7 +19,7 @@ const businessFields = [
     { name: 'owner_name', label: 'Owner full name', type: 'text', placeholder: 'Name of the primary contact', autoComplete: 'name' },
     { name: 'email_username', label: 'Gmail username', type: 'text', placeholder: 'yourname', autoComplete: 'off' },
     { name: 'confirm_email_username', label: 'Re-enter Gmail username', type: 'text', placeholder: 'Enter the same name again', autoComplete: 'off' },
-    { name: 'whatsapp_number', label: 'WhatsApp number', type: 'tel', placeholder: 'Include your country code', autoComplete: 'tel' },
+    { name: 'whatsapp_number', label: 'WhatsApp number', type: 'tel', placeholder: 'Include your country code e.g Nigeria: +2349078987656', autoComplete: 'tel' },
     { name: 'business_address', label: 'Business address', type: 'text', placeholder: 'City and business location', autoComplete: 'street-address' },
 ] as const;
 
