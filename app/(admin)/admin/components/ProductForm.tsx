@@ -8,7 +8,7 @@ import { optimizeProductImageInput } from '../../../../lib/image-optimizer';
 import { getProductSubcategories, isProductMainCategory, PRODUCT_MAIN_CATEGORIES } from '../../../../lib/product-categories';
 import { getUploadLimitsAction } from '../../../upload-settings/actions';
 import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../../../../lib/upload-limits';
-import { FaArrowUpFromBracket, FaXmark } from 'react-icons/fa6';
+import { FaArrowDown, FaArrowUp, FaArrowUpFromBracket, FaGripVertical, FaRotate, FaStar, FaTrashCan, FaXmark } from 'react-icons/fa6';
 interface FormProps {
     currentVendorId: string;
     editProduct?: Product;
@@ -19,12 +19,29 @@ interface FormProps {
     vendorProductAccess?: VendorProductAccess;
     preferredRequestId?: string;
 }
+
+type ProductImageItem =
+    | { key: string; kind: 'existing'; index: number; src: string }
+    | { key: string; kind: 'upload'; file: File; src: string };
+
+function readImagePreview(file: File) {
+    return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string'
+            ? resolve(reader.result)
+            : reject(new Error('Could not preview the selected product photo.'));
+        reader.onerror = () => reject(reader.error || new Error('Could not preview the selected product photo.'));
+        reader.readAsDataURL(file);
+    });
+}
+
 function requiresSizePricing(category: string, subcategory: string, editProduct?: Product) {
     return (category === 'Fashion and Apparel' &&
         (['Men', 'Women', 'Kids', 'Shoes', 'Traditional Wear', 'Sportswear'].includes(subcategory) || subcategory.startsWith('Shoes - '))) ||
         Boolean(editProduct?.size_prices?.length && category === editProduct.category && subcategory === (editProduct.subcategory || ''));
 }
 export default function ProductForm({ currentVendorId, editProduct, products, onSuccess, onCancel, isAdmin = false, vendorProductAccess, preferredRequestId }: FormProps) {
+    const imageLimit = Math.max(1, vendorProductAccess?.max_product_images ?? editProduct?.vendor_max_product_images ?? 3);
     const [loading, setLoading] = useState(false);
     const [selectedCount, setSelectedCount] = useState(0);
     const [selectedCategory, setSelectedCategory] = useState(editProduct?.category || vendorProductAccess?.allowed_categories?.[0] || '');
@@ -38,6 +55,13 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     });
     const [uploadLimits, setUploadLimits] = useState<UploadLimits>(DEFAULT_UPLOAD_LIMITS);
     const imageInputRef = useRef<HTMLInputElement>(null);
+    const nextImageItemId = useRef(0);
+    const [imageItems, setImageItems] = useState<ProductImageItem[]>(() =>
+        (editProduct?.images || []).map((src, index) => ({ key: `existing-${index}`, kind: 'existing', index, src })),
+    );
+    const [draggedImageKey, setDraggedImageKey] = useState<string | null>(null);
+    const [dragOverImageKey, setDragOverImageKey] = useState<string | null>(null);
+    const [galleryAnnouncement, setGalleryAnnouncement] = useState('');
     const [customSubcategory, setCustomSubcategory] = useState('');
     const [permissionId, setPermissionId] = useState(
         preferredRequestId && vendorProductAccess?.approved_requests.some(request => request.request_id === preferredRequestId)
@@ -54,7 +78,6 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     const { notify } = useToast();
     useEffect(() => { void getUploadLimitsAction().then(setUploadLimits).catch(() => undefined); }, []);
     const planEnabled = Boolean(vendorProductAccess?.plan_enabled);
-    const imageLimit = Math.max(1, vendorProductAccess?.max_product_images ?? editProduct?.vendor_max_product_images ?? 3);
     const planCategories = [...new Set([...(vendorProductAccess?.allowed_categories || []), ...Object.keys(vendorProductAccess?.category_product_limits || {})])];
     const selectedCategoryLimit = vendorProductAccess?.category_product_limits?.[selectedCategory];
     const selectedCategoryUsage = vendorProductAccess?.category_product_usage?.[selectedCategory] || 0;
@@ -73,12 +96,63 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
         }
     };
     const suggestedBrandsForCategory = vendorProductAccess?.category_brands?.[selectedCategory] || vendorProductAccess?.allowed_brands || [];
-    const prepareImages = async (input: HTMLInputElement) => {
+    const prepareImages = async (input: HTMLInputElement, replaceKey?: string) => {
+        const maxFiles = replaceKey ? 1 : imageLimit - imageItems.length;
+        if (loading) return;
+        if (maxFiles < 1) {
+            input.value = '';
+            notify('error', `This product already has the maximum of ${imageLimit} photo(s). Remove a photo before adding another.`, 'Photo limit reached');
+            return;
+        }
+        input.dataset.maxFiles = String(maxFiles);
         setSelectedCount(-1);
         input.disabled = true;
-        try { const files = await optimizeProductImageInput(input); setSelectedCount(files.length); }
+        try {
+            const files = await optimizeProductImageInput(input);
+            if (!files.length) {
+                input.value = '';
+                setSelectedCount(0);
+                return;
+            }
+            const previews = await Promise.all(files.map(readImagePreview));
+            if (replaceKey) {
+                if (!imageItems.some(item => item.key === replaceKey)) {
+                    input.value = '';
+                    setSelectedCount(0);
+                    return;
+                }
+                setImageItems(items => items.map(item => item.key === replaceKey
+                    ? { key: item.key, kind: 'upload', src: previews[0], file: files[0] }
+                    : item));
+            } else {
+                const addedItems: ProductImageItem[] = files.map((file, index) => ({
+                    key: `upload-${nextImageItemId.current++}`,
+                    kind: 'upload',
+                    src: previews[index],
+                    file,
+                }));
+                setImageItems(items => [...items, ...addedItems]);
+            }
+            input.value = '';
+            setSelectedCount(0);
+        }
         catch (error) { input.value = ''; setSelectedCount(0); notify('error', error instanceof Error ? error.message : 'Could not optimize the selected images.', 'Image preparation failed'); }
         finally { input.disabled = false; }
+    };
+    const moveImageToIndex = (key: string, targetIndex: number) => {
+        const sourceIndex = imageItems.findIndex(item => item.key === key);
+        if (sourceIndex < 0 || targetIndex < 0 || targetIndex >= imageItems.length || sourceIndex === targetIndex) return;
+        setImageItems(items => {
+            const currentIndex = items.findIndex(item => item.key === key);
+            if (currentIndex < 0 || targetIndex >= items.length || currentIndex === targetIndex) return items;
+            const next = [...items];
+            const [movedImage] = next.splice(currentIndex, 1);
+            next.splice(Math.min(targetIndex, next.length), 0, movedImage);
+            return next;
+        });
+        setGalleryAnnouncement(targetIndex === 0
+            ? 'Photo moved to the main image position.'
+            : `Photo moved to position ${targetIndex + 1}.`);
     };
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -86,11 +160,27 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
         setLoading(true);
         try {
             const formData = new FormData(formElement);
+            const uploadedFiles: File[] = [];
+            const imageOrder = imageItems.map(item => {
+                if (item.kind === 'upload') {
+                    const index = uploadedFiles.length;
+                    uploadedFiles.push(item.file);
+                    return `upload:${index}`;
+                }
+                return `existing:${item.index}`;
+            });
+            formData.delete('image_files');
+            formData.set('image_order', JSON.stringify(imageOrder));
+            uploadedFiles.forEach(file => formData.append('image_files', file, file.name));
             const result = await saveProductAction(formData, currentVendorId, editProduct?.id);
             if (!result.success)
                 throw new Error(result.error || 'Could not save product');
             formElement.reset();
             setSelectedCount(0);
+            const savedProduct = result.product as Product;
+            setImageItems(editProduct
+                ? (savedProduct.images || []).map((src, index) => ({ key: `existing-${index}`, kind: 'existing', index, src }))
+                : []);
             if (!vendorProductAccess) {
                 setSelectedCategory('');
                 setSelectedSubcategory('');
@@ -101,7 +191,7 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
                 setPrice('');
                 setSizeVariants(sizesRequired ? [{ size: '', price: '', conventional_size: '', compare_at_price: '' }] : []);
             }
-            await onSuccess(result.product as Product);
+            await onSuccess(savedProduct);
             notify('success', editProduct ? 'Your product changes have been saved.' : 'Your product is now in the catalog.', editProduct ? 'Product updated' : 'Product published');
         }
         catch (error) {
@@ -111,7 +201,10 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
             setLoading(false);
         }
     };
-    const selectedRequest = vendorProductAccess?.approved_requests.find(request => request.request_id === permissionId);
+    const selectedRequest = editProduct
+        ? vendorProductAccess?.requests.find(request => request.published_product_id === editProduct.id && request.status === 'approved')
+        : vendorProductAccess?.approved_requests.find(request => request.request_id === permissionId);
+    const imageManagementDisabled = Boolean(selectedRequest?.product_image);
     const permissionCategory = selectedRequest?.main_category || vendorProductAccess?.main_category || '';
     const permissionSubcategory = selectedRequest?.subcategory || vendorProductAccess?.subcategory || '';
     const legacySubcategory = editProduct?.subcategory &&
@@ -180,14 +273,72 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
       <label className="mb-1 block text-sm font-bold text-slate-800">Product photos (up to {imageLimit} total, including the main image)</label>
       <p className="mb-3 text-xs text-slate-500">The first image is the main listing image and counts toward this limit. Your current cap is {imageLimit} total photo(s){imageLimit > 1 ? `: 1 main image + up to ${imageLimit - 1} additional images` : ''}. Supported files: JPG, JPEG, PNG, WEBP, GIF or AVIF. Use the original picture file, not a web-page link, PDF, HEIC or SVG.</p>
       {!isAdmin && <p className="mb-3 rounded-lg border border-violet-100 bg-violet-50 px-3 py-2 text-xs leading-5 text-violet-900">Photo tip: Use sharp, well-lit pictures of the actual item, with a clean background and a few helpful angles. Quality photos can build trust and attract more buyers.</p>}
-      {selectedRequest?.product_image && <div className="mb-3"><p className="mb-2 text-xs font-semibold text-violet-800">The approved request image will be used for this product.</p><img src={selectedRequest.product_image} alt={`Approved image for ${selectedRequest.product_name}`} className="h-24 w-24 rounded-lg border object-cover"/></div>}
-      <div onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const input = imageInputRef.current; if (!input || selectedRequest?.product_image) return; const transfer = new DataTransfer(); Array.from(event.dataTransfer.files).forEach(file => transfer.items.add(file)); input.files = transfer.files; void prepareImages(input); }} className="rounded-xl border-2 border-dashed border-violet-300 bg-white p-5 text-center transition hover:border-violet-500 hover:bg-violet-50/50">
+      {selectedRequest?.product_image && !editProduct && <div className="mb-3"><p className="mb-2 text-xs font-semibold text-violet-800">The approved request image will be used for this product.</p><img src={selectedRequest.product_image} alt={`Approved image for ${selectedRequest.product_name}`} className="h-24 w-24 rounded-lg border object-cover"/></div>}
+      <div onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const input = imageInputRef.current; if (!input || loading || imageManagementDisabled || selectedCount < 0 || imageItems.length >= imageLimit) return; const transfer = new DataTransfer(); Array.from(event.dataTransfer.files).forEach(file => transfer.items.add(file)); input.files = transfer.files; void prepareImages(input); }} className={`rounded-xl border-2 border-dashed border-violet-300 bg-white p-5 text-center transition hover:border-violet-500 hover:bg-violet-50/50 ${imageManagementDisabled ? 'opacity-60' : ''}`}>
         <span aria-hidden="true" className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-violet-800"><FaArrowUpFromBracket className="h-5 w-5"/></span>
         <p className="text-sm font-bold text-slate-800">Drop product photos here</p><p className="mt-1 text-xs text-slate-500">or choose images from your device</p>
-        <input ref={imageInputRef} type="file" name="image_files" data-max-files={imageLimit} disabled={Boolean(selectedRequest?.product_image)} accept="image/jpeg,image/png,image/webp" multiple onChange={event => void prepareImages(event.currentTarget)} className="mx-auto mt-3 block max-w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-violet-700 file:px-4 file:py-2 file:font-bold file:text-white hover:file:bg-violet-800"/>
+        <input ref={imageInputRef} type="file" data-max-files={Math.max(1, imageLimit - imageItems.length)} disabled={loading || imageManagementDisabled || selectedCount < 0 || imageItems.length >= imageLimit} accept="image/jpeg,image/png,image/webp" multiple onChange={event => void prepareImages(event.currentTarget)} className="mx-auto mt-3 block max-w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-violet-700 file:px-4 file:py-2 file:font-bold file:text-white hover:file:bg-violet-800"/>
       </div>
-      <p className="mt-2 text-xs text-slate-600">{selectedRequest?.product_image ? 'The approved request image is fixed to this product permission.' : selectedCount < 0 ? 'Compressing and checking image sizes…' : selectedCount ? `${selectedCount} WebP image(s) ready to upload.` : editProduct ? `${editProduct.images?.length || 0} current image(s). New images replace the gallery.` : 'JPG, PNG or WebP · maximum 800 px · '}{!selectedRequest?.product_image && <>Allowed per image: {formatUploadLimit(uploadLimits.minimum_kb)}–{formatUploadLimit(uploadLimits.maximum_kb)}. Images are compressed before upload.</>}</p>
-      {editProduct?.images?.length ? <div className="mt-3 flex flex-wrap gap-2">{editProduct.images.slice(0, imageLimit).map((src, i) => <img key={`${src}-${i}`} src={src} alt={`Current product image ${i + 1}`} className="h-14 w-14 rounded-lg border object-cover"/>)}</div> : null}
+      <p className="mt-2 text-xs text-slate-600">{imageManagementDisabled ? 'The approved request image is fixed and cannot be changed.' : selectedCount < 0 ? 'Compressing and checking images…' : imageItems.length ? `${imageItems.length} of ${imageLimit} photos selected. Drag to reorder, or select the star to set a photo as main.` : `Choose up to ${imageLimit} photos. The first photo will be the main image.`}{!imageManagementDisabled && <> Allowed per image: {formatUploadLimit(uploadLimits.minimum_kb)}–{formatUploadLimit(uploadLimits.maximum_kb)}. Images are compressed before upload.</>}</p>
+      {imageItems.length > 0 && <>
+        <p role="status" aria-live="polite" className="sr-only">{galleryAnnouncement}</p>
+        <div role="list" aria-label="Product photo gallery" className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
+        {imageItems.map((item, index) => <figure
+          key={item.key}
+          role="listitem"
+          onDragOver={event => {
+              if (!draggedImageKey || imageManagementDisabled) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+              if (dragOverImageKey !== item.key) setDragOverImageKey(item.key);
+          }}
+          onDrop={event => {
+              if (!draggedImageKey || imageManagementDisabled) return;
+              event.preventDefault();
+              const draggedKey = event.dataTransfer.getData('text/plain') || draggedImageKey;
+              moveImageToIndex(draggedKey, index);
+              setDraggedImageKey(null);
+              setDragOverImageKey(null);
+          }}
+          className={`min-w-0 overflow-hidden rounded-xl border bg-white shadow-sm transition ${draggedImageKey === item.key ? 'border-violet-500 opacity-50' : dragOverImageKey === item.key ? 'border-violet-500 ring-2 ring-violet-200' : 'border-slate-200'}`}
+        >
+          <div className="relative aspect-[4/3] bg-slate-100">
+            <img src={item.src} alt={`Product photo ${index + 1}${index === 0 ? ', main image' : ''}`} className="h-full w-full object-cover"/>
+            {index === 0 && <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-violet-700 px-2.5 py-1 text-[11px] font-bold text-white shadow"><FaStar aria-hidden="true"/>Main photo</span>}
+            <span
+              draggable={!loading && !imageManagementDisabled}
+              onDragStart={event => {
+                  if (loading || imageManagementDisabled) { event.preventDefault(); return; }
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', item.key);
+                  setDraggedImageKey(item.key);
+              }}
+              onDragEnd={() => { setDraggedImageKey(null); setDragOverImageKey(null); }}
+              aria-hidden="true"
+              title="Drag to reorder"
+              className={`absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-lg bg-white/95 text-slate-700 shadow ${loading || imageManagementDisabled ? 'cursor-not-allowed opacity-40' : 'cursor-grab active:cursor-grabbing'}`}
+            ><FaGripVertical/></span>
+          </div>
+          <figcaption className="space-y-2 p-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-xs font-semibold text-slate-700">{index === 0 ? 'Main photo' : `Photo ${index + 1}`}</span>
+              <span className="shrink-0 text-[11px] text-slate-500">{index + 1} / {imageItems.length}</span>
+            </div>
+            <div className="flex flex-wrap justify-end gap-1">
+              {index > 0 && <button type="button" title="Set as main photo" aria-label={`Set photo ${index + 1} as main`} disabled={loading || imageManagementDisabled || selectedCount < 0} onClick={() => moveImageToIndex(item.key, 0)} className="grid h-8 w-8 place-items-center rounded-lg border border-violet-200 text-violet-800 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"><FaStar aria-hidden="true"/></button>}
+              <button type="button" title="Move photo up" aria-label={`Move photo ${index + 1} up`} disabled={loading || imageManagementDisabled || selectedCount < 0 || index === 0} onClick={() => moveImageToIndex(item.key, index - 1)} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><FaArrowUp aria-hidden="true"/></button>
+              <button type="button" title="Move photo down" aria-label={`Move photo ${index + 1} down`} disabled={loading || imageManagementDisabled || selectedCount < 0 || index === imageItems.length - 1} onClick={() => moveImageToIndex(item.key, index + 1)} className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><FaArrowDown aria-hidden="true"/></button>
+              <label title="Replace photo" className={`relative grid h-8 w-8 cursor-pointer place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-violet-300 ${loading || imageManagementDisabled || selectedCount < 0 ? 'pointer-events-none opacity-40' : ''}`}>
+                <FaRotate aria-hidden="true"/>
+                <span className="sr-only">Replace photo {index + 1}</span>
+                <input type="file" data-max-files="1" disabled={loading || imageManagementDisabled || selectedCount < 0} accept="image/jpeg,image/png,image/webp" onChange={event => void prepareImages(event.currentTarget, item.key)} className="sr-only"/>
+              </label>
+              <button type="button" title="Remove photo" aria-label={`Remove photo ${index + 1}`} disabled={loading || imageManagementDisabled || selectedCount < 0} onClick={() => setImageItems(items => items.filter(image => image.key !== item.key))} className="grid h-8 w-8 place-items-center rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"><FaTrashCan aria-hidden="true"/></button>
+            </div>
+          </figcaption>
+        </figure>)}
+        </div>
+      </>}
     </div>
 
     <div className="space-y-3 rounded-xl border border-slate-200 p-4">

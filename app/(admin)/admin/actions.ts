@@ -19,6 +19,7 @@ import { createVendorVerificationSignedUrl, deleteProductImage, deleteStoreAsset
 import { prisma } from '../../../server/db';
 import { isValidProductCategoryPair, normalizeSelectedProductSubcategory, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
 import { isValidProductImage, productImageContentType } from '../../../lib/product-image-validation';
+import { parseProductImageOrder, type ProductImageReference } from '../../../lib/product-image-order';
 import { authorizeVendorProductSubmission, matchesApprovedProductRequest } from '../../../lib/vendor-product-permissions';
 import { categorySlotLimitsFromRequests, productSlotCapacityError } from '../../../lib/vendor-product-capacity';
 import { DEFAULT_VENDOR_ONBOARDING_SETTINGS, isVendorAccessActive, normalizeVendorOnboardingSettings, type VendorOnboardingSettings } from '../../../lib/vendor-onboarding';
@@ -496,7 +497,22 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
     const uploadedFiles = formData.getAll('image_files').filter((v): v is File => v instanceof File && v.size > 0);
     if (uploadedFiles.length > 20) return { success: false, error: 'Upload a maximum of 20 product photos at a time.' };
     const imageLimit = Math.max(1, vendorEntitlements?.maxProductImages ?? 3);
-    if (uploadedFiles.length > imageLimit) return { success: false, error: `Your plan allows ${imageLimit} product image(s). Request extra image views to add more.` };
+    let imageOrder: ProductImageReference[] | undefined;
+    const rawImageOrder = formData.get('image_order');
+    if (rawImageOrder !== null) {
+        let parsedImageOrder: unknown;
+        try {
+            if (typeof rawImageOrder !== 'string') throw new Error('Invalid image order');
+            parsedImageOrder = JSON.parse(rawImageOrder);
+        } catch {
+            return { success: false, error: 'The product photo order is invalid. Refresh and try again.' };
+        }
+        const result = parseProductImageOrder(parsedImageOrder, existing?.images?.length || 0, uploadedFiles.length, imageLimit);
+        if (!result.success) return { success: false, error: result.error };
+        imageOrder = result.references;
+    } else if (uploadedFiles.length > imageLimit) {
+        return { success: false, error: `Your plan allows ${imageLimit} product image(s). Request extra image views to add more.` };
+    }
     const uploadedImages: string[] = [];
     const productImageBytes: Buffer[] = [];
     const uploadLimits = await getUploadLimits();
@@ -562,7 +578,10 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
         return { success: false, error: error instanceof Error ? error.message : 'Could not upload product images.' };
     }
     const availableQuantity = isCustom ? 0 : Math.max(0, Number(formData.get('available_quantity') || 0));
-    const productImages = (uploadedImages.length ? uploadedImages : existing?.images || []).slice(0, imageLimit);
+    const existingImages = existing?.images || [];
+    const productImages = imageOrder
+        ? imageOrder.map(reference => reference.kind === 'existing' ? existingImages[reference.index] : uploadedImages[reference.index])
+        : (uploadedImages.length ? uploadedImages : existingImages).slice(0, imageLimit);
     const product: Product = {
         id: productRecordId,
         created_at: existing?.created_at || new Date().toISOString(),
@@ -602,7 +621,7 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
                 where: { vendorId: owner },
                 select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStatus: true, subscriptionStartedAt: true, subscriptionExpiresAt: true },
             }) : null;
-            if (uploadedImages.length > (transactionEntitlements?.maxProductImages ?? 3)) throw new ProductActionError('This vendor plan allows fewer photos than selected. Refresh and try again.');
+            if (productImages.length > (transactionEntitlements?.maxProductImages ?? 3)) throw new ProductActionError('This vendor plan allows fewer photos than selected. Refresh and try again.');
             if (session.role === 'vendor' && transactionEntitlements?.maxProducts != null) {
                 if (transactionEntitlements.subscriptionStatus && transactionEntitlements.subscriptionStatus !== 'active') throw new ProductActionError('Your subscription is not active. Request renewal from the vendor dashboard.');
                 if (transactionEntitlements.subscriptionExpiresAt && Date.parse(transactionEntitlements.subscriptionExpiresAt) <= Date.now()) throw new ProductActionError('Your subscription has expired. Request renewal from the vendor dashboard.');
@@ -624,7 +643,9 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
                     if (approvedRequest && !matchesApprovedProductRequest(approvedRequest, { category, subcategory, title, description })) {
                         throw new ProductActionError('Product name, description, category, and subcategory are fixed by its approved request.');
                     }
-                    if (approvedRequest?.productImage && uploadedImages.length) {
+                    if (approvedRequest?.productImage &&
+                        (uploadedImages.length || productImages.length !== currentExisting.images.length ||
+                            productImages.some((image, index) => image !== currentExisting.images[index]))) {
                         throw new ProductActionError('The product image is fixed by its approved request.');
                     }
                 } else if (transactionEntitlements?.maxProducts != null) {
