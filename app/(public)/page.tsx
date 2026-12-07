@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import Storefront from './components/Storefront';
 import { readJson } from '../../lib/json-store';
@@ -8,6 +9,11 @@ import { isVendorAccessActive } from '../../lib/vendor-onboarding';
 import { getFairProductsAction } from './components/public-actions';
 import { ADMIN_STORE_VENDOR_ID } from '../../lib/latest-products';
 import { normalizeWhatsAppNumber } from '../../lib/whatsapp-number';
+
+export const metadata: Metadata = {
+    alternates: { canonical: '/' },
+};
+
 export default function PublicStorefront() { return <Suspense fallback={<main className="min-h-screen p-8 text-center"><p className="font-semibold">Loading storefront...</p></main>}><StorefrontContent /></Suspense>; }
 async function StorefrontContent() {
     const [products, orders, analytics, vendors, bannerSettings, brand, fairPage] = await Promise.all([

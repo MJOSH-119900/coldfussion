@@ -20,11 +20,10 @@ export async function generateMetadata(): Promise<Metadata> {
     const icon = brand.logo || "/favicon.ico";
 
     return {
-        metadataBase: new URL("https://centralfussion.com.ng"),
+        metadataBase: new URL("https://www.centralfussion.com.ng"),
         title: "Centrafuse | Discover something good",
         applicationName: "Centrafuse",
         description: "Discover standout tech, fashion and everyday essentials on Centrafuse.",
-        alternates: { canonical: "/" },
         icons: { icon },
     };
 }

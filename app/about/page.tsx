@@ -11,6 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
     return {
         title: `About ${profile.name} | ${brand.companyName}`,
         description: profile.story.slice(0, 160),
+        alternates: { canonical: '/about' },
     };
 }
 

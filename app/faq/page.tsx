@@ -7,6 +7,7 @@ export async function generateMetadata(): Promise<Metadata> {
     return {
         title: `Help & safety | ${brand.companyName}`,
         description: `Frequently asked questions, marketplace safety guidance, and support for ${brand.companyName} shoppers.`,
+        alternates: { canonical: '/faq' },
     };
 }
 
