@@ -12,7 +12,7 @@ export default function BrandManager({ initialBrand, uploadLimits = DEFAULT_UPLO
     const [companyName, setCompanyName] = useState(initialBrand.companyName);
     const [logo, setLogo] = useState(initialBrand.logo);
     const [logoRotation, setLogoRotation] = useState(initialBrand.logoRotation ?? 0);
-    const [logoGap, setLogoGap] = useState(initialBrand.logoGap ?? 10);
+    const [logoGap, setLogoGap] = useState(initialBrand.logoGap ?? 4);
     const [removeLogo, setRemoveLogo] = useState(false);
     const [isPending, startTransition] = useTransition();
     const { setBrand } = useBranding();
@@ -30,7 +30,7 @@ export default function BrandManager({ initialBrand, uploadLimits = DEFAULT_UPLO
                 setCompanyName(result.brand.companyName);
                 setLogo(result.brand.logo);
                 setLogoRotation(result.brand.logoRotation ?? 0);
-                setLogoGap(result.brand.logoGap ?? 10);
+                setLogoGap(result.brand.logoGap ?? 4);
                 setRemoveLogo(false);
                 setBrand(result.brand);
                 form.reset();
@@ -45,7 +45,7 @@ export default function BrandManager({ initialBrand, uploadLimits = DEFAULT_UPLO
         <section className="max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <p className="text-xs font-bold uppercase tracking-[.2em] text-violet-600">Store identity</p>
             <h2 className="mt-1 text-2xl font-black text-slate-950">Company name and logo</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-500">Adjust the logo angle and the space between your logo and company name. The preview updates as you change the controls.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-500">Adjust the logo angle and spacing. The logo and company name stay together in one row; preview updates as you adjust them.</p>
 
             <form onSubmit={handleSubmit} encType="multipart/form-data" className="mt-5 space-y-4">
                 <label className="block text-sm font-semibold text-slate-700">
@@ -67,9 +67,9 @@ export default function BrandManager({ initialBrand, uploadLimits = DEFAULT_UPLO
                         <span className="mt-1 flex justify-between text-xs font-normal text-slate-500"><span>-180°</span><span>0°</span><span>180°</span></span>
                     </label>
                     <label className="block text-sm font-semibold text-slate-700">
-                        Logo and name spacing <span className="font-normal text-slate-500">{logoGap}px</span>
-                        <input type="range" name="logo_gap" min="0" max="32" step="1" value={logoGap} onChange={event => setLogoGap(Number(event.target.value))} className="mt-3 block w-full accent-violet-700" />
-                        <span className="mt-1 flex justify-between text-xs font-normal text-slate-500"><span>Touching</span><span>32px apart</span></span>
+                        Logo/name gap <span className="font-normal text-slate-500">{logoGap}px</span>
+                        <input type="range" name="logo_gap" min="-16" max="32" step="1" value={logoGap} onChange={event => setLogoGap(Number(event.target.value))} className="mt-3 block w-full accent-violet-700" />
+                        <span className="mt-1 flex justify-between text-xs font-normal text-slate-500"><span>-16px overlap</span><span>32px apart</span></span>
                     </label>
                     <div className="sm:col-span-2">
                         <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Live preview</p>

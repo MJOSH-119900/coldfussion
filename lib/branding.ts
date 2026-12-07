@@ -5,7 +5,10 @@ import type { BrandSettings } from '../app/(public)/components/types/store';
 import { readJson, updateJson } from './json-store';
 import { normalizeStorefrontTheme } from './storefront-theme';
 
-const DEFAULT_BRAND: BrandSettings = { companyName: 'Fussion', logo: '' };
+const DEFAULT_LOGO_GAP = 4;
+const MIN_LOGO_GAP = -16;
+const MAX_LOGO_GAP = 32;
+const DEFAULT_BRAND: BrandSettings = { companyName: 'Fussion', logo: '', logoGap: DEFAULT_LOGO_GAP };
 
 export async function getBrandSettings(): Promise<BrandSettings> {
     const settings = await readJson<Record<string, unknown>>('site_settings.json', {});
@@ -17,12 +20,12 @@ export async function getBrandSettings(): Promise<BrandSettings> {
             ? settings.company_logo
             : DEFAULT_BRAND.logo,
         logoRotation: typeof settings.company_logo_rotation === 'number' ? Math.max(-180, Math.min(180, settings.company_logo_rotation)) : 0,
-        logoGap: typeof settings.company_logo_gap === 'number' ? Math.max(0, Math.min(32, settings.company_logo_gap)) : 10,
+        logoGap: typeof settings.company_logo_gap === 'number' ? Math.max(MIN_LOGO_GAP, Math.min(MAX_LOGO_GAP, settings.company_logo_gap)) : DEFAULT_LOGO_GAP,
         theme: normalizeStorefrontTheme(settings.storefront_theme),
     };
 }
 
-export async function saveBrandSettings(companyName: string, file?: File, removeLogo = false, logoRotation = 0, logoGap = 10): Promise<BrandSettings> {
+export async function saveBrandSettings(companyName: string, file?: File, removeLogo = false, logoRotation = 0, logoGap = DEFAULT_LOGO_GAP): Promise<BrandSettings> {
     const normalizedName = companyName.trim();
     if (!normalizedName || normalizedName.length > 60) {
         throw new Error('Company name must be between 1 and 60 characters.');
@@ -30,7 +33,7 @@ export async function saveBrandSettings(companyName: string, file?: File, remove
 
     const current = await getBrandSettings();
     const normalizedRotation = Number.isFinite(logoRotation) ? Math.max(-180, Math.min(180, Math.round(logoRotation))) : 0;
-    const normalizedGap = Number.isFinite(logoGap) ? Math.max(0, Math.min(32, Math.round(logoGap))) : 10;
+    const normalizedGap = Number.isFinite(logoGap) ? Math.max(MIN_LOGO_GAP, Math.min(MAX_LOGO_GAP, Math.round(logoGap))) : DEFAULT_LOGO_GAP;
     let logo = removeLogo ? '' : current.logo;
     let uploadedLogo = '';
 

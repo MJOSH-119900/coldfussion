@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import type { CSSProperties, ReactNode } from 'react';
 import type { BrandSettings } from './types/store';
 
-const DEFAULT_BRAND: BrandSettings = { companyName: 'Fussion', logo: '' };
+const DEFAULT_BRAND: BrandSettings = { companyName: 'Fussion', logo: '', logoGap: 4 };
 const BrandingContext = createContext<{
     brand: BrandSettings;
     setBrand: (brand: BrandSettings) => void;

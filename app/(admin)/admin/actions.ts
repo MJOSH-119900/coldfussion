@@ -2573,7 +2573,7 @@ export async function saveBrandSettingsAction(formData: FormData) {
             file instanceof File ? file : undefined,
             formData.get('remove_logo') === 'true',
             Number(formData.get('logo_rotation') || 0),
-            Number(formData.get('logo_gap') || 0),
+            Number(formData.get('logo_gap') ?? 4),
         );
         revalidatePath('/', 'layout');
         return { success: true, brand };

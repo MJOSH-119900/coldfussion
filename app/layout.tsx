@@ -15,13 +15,19 @@ export const dynamic = "force-dynamic";
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });
-export const metadata: Metadata = {
-    metadataBase: new URL("https://centralfussion.com.ng"),
-    title: "Centrafuse | Discover something good",
-    applicationName: "Centrafuse",
-    description: "Discover standout tech, fashion and everyday essentials on Centrafuse.",
-    alternates: { canonical: "/" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+    const brand = await getBrandSettings();
+    const icon = brand.logo || "/favicon.ico";
+
+    return {
+        metadataBase: new URL("https://centralfussion.com.ng"),
+        title: "Centrafuse | Discover something good",
+        applicationName: "Centrafuse",
+        description: "Discover standout tech, fashion and everyday essentials on Centrafuse.",
+        alternates: { canonical: "/" },
+        icons: { icon },
+    };
+}
 export default async function RootLayout({ children }: LayoutProps<"/">) {
     const brand = await getBrandSettings();
     return <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${manrope.variable} h-full antialiased`}>
