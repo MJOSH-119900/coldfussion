@@ -13,10 +13,11 @@ import { useBranding } from '../../(public)/components/BrandingProvider';
 import { normalizeProductMainCategory } from '../../../lib/product-categories';
 import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
 import { FaArrowRight, FaArrowUpRightFromSquare, FaCartShopping, FaHeart, FaLocationDot, FaThumbsUp } from 'react-icons/fa6';
-export default function ProductDetailsClient({ product, related, feedback }: {
+export default function ProductDetailsClient({ product, related, feedback, autoPublishFeedback }: {
     product: Product;
     related: Product[];
     feedback: ProductFeedback[];
+    autoPublishFeedback: boolean;
 }) {
     const [activeImage, setActiveImage] = useState(0);
     const [loadedGalleryImages, setLoadedGalleryImages] = useState<Set<number>>(() => new Set([0]));
@@ -130,7 +131,7 @@ export default function ProductDetailsClient({ product, related, feedback }: {
           <p className="mt-3 text-xs leading-5 text-slate-500">{product.is_custom ? 'This is a maker’s example, not ready stock. Agree the full specification and terms directly with the maker before payment. Centrafuse does not collect payment for custom orders.' : 'Availability and payment are confirmed directly with the seller. Cart and wishlist stay on this device.'}</p>
         </div>
       </div>
-      <ProductFeedbackSection productId={product.id} initialFeedback={feedback} />
+      <ProductFeedbackSection productId={product.id} initialFeedback={feedback} autoPublishEnabled={autoPublishFeedback} />
       {related.length > 0 && <section className="mt-20 border-t border-slate-200 pt-10"><h2 className="mb-6 text-2xl font-black text-slate-950">You may also like</h2><div className="grid grid-cols-2 gap-4 md:grid-cols-4">{related.map(p => <ProductCard key={p.id} product={p}/>)}</div></section>}
     </main>);
 }

@@ -6,7 +6,7 @@ import { Product } from '../../(public)/components/types/store';
 import { getBrandSettings } from '../../../lib/branding';
 import { ADMIN_STORE_VENDOR_ID } from '../../../lib/latest-products';
 import { normalizeWhatsAppNumber } from '../../../lib/whatsapp-number';
-import { getPublishedProductFeedback } from '../../../lib/customer-content';
+import { getProductFeedbackAutoPublish, getPublishedProductFeedback } from '../../../lib/customer-content';
 import { isPublicProductOwner } from '../../../lib/vendor-onboarding';
 
 export default async function ProductDetailsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -15,12 +15,13 @@ export default async function ProductDetailsPage({ params }: { params: Promise<{
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
-    const [products, vendors, analytics, brand, feedback] = await Promise.all([
+    const [products, vendors, analytics, brand, feedback, autoPublishFeedback] = await Promise.all([
         readJson<Product[]>('products.json', []),
         readJson<any[]>('vendors.json', []),
         readJson<any[]>('analytics.json', []),
         getBrandSettings(),
         getPublishedProductFeedback(id),
+        getProductFeedbackAutoPublish(),
     ]);
     const product = products.find(item => item.id === id);
     if (!product) notFound();
@@ -33,5 +34,5 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             ? products.filter(item => item.id !== id && isPublicProduct(item)).sort(() => Math.random() - .5).slice(0, 4)
             : products.filter(item => item.id !== id && item.category === product.category && isPublicProduct(item)).slice(0, 4);
     const whatsapp = normalizeWhatsAppNumber(vendor?.whatsapp_number) || (product.vendor_id === ADMIN_STORE_VENDOR_ID ? normalizeWhatsAppNumber(product.vendor_whatsapp) : null);
-    return <ProductDetailsClient key={product.id} product={{ ...product, vendor_business_name: vendor?.business_name || `${brand.companyName} seller`, vendor_whatsapp: whatsapp || '' }} related={related} feedback={feedback}/>;
+    return <ProductDetailsClient key={product.id} product={{ ...product, vendor_business_name: vendor?.business_name || `${brand.companyName} seller`, vendor_whatsapp: whatsapp || '' }} related={related} feedback={feedback} autoPublishFeedback={autoPublishFeedback}/>;
 }

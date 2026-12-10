@@ -3,17 +3,20 @@
 import { FormEvent, useState, useTransition } from 'react';
 import type { ProductFeedback } from '../../(public)/components/types/store';
 import { useToast } from '../../components/ToastProvider';
-import { submitProductFeedbackAction } from '../../(public)/components/public-actions';
+import { reportProductFeedbackAction, submitProductFeedbackAction } from '../../(public)/components/public-actions';
 import { FaChevronDown, FaStar } from 'react-icons/fa6';
 
-export default function ProductFeedbackSection({ productId, initialFeedback }: {
+export default function ProductFeedbackSection({ productId, initialFeedback, autoPublishEnabled }: {
     productId: string;
     initialFeedback: ProductFeedback[];
+    autoPublishEnabled: boolean;
 }) {
-    const feedback = initialFeedback;
+    const [feedback, setFeedback] = useState(initialFeedback);
     const [rating, setRating] = useState('5');
     const [expanded, setExpanded] = useState(false);
     const [isPending, startTransition] = useTransition();
+    const [reportingFeedbackId, setReportingFeedbackId] = useState('');
+    const [reportedFeedbackIds, setReportedFeedbackIds] = useState<Set<string>>(() => new Set());
     const { notify } = useToast();
     const average = feedback.length
         ? feedback.reduce((total, item) => total + item.rating, 0) / feedback.length
@@ -31,11 +34,38 @@ export default function ProductFeedbackSection({ productId, initialFeedback }: {
                     throw new Error(result.error || 'Could not submit product feedback.');
                 form.reset();
                 setRating('5');
-                notify('success', 'Thank you. Your feedback is waiting for admin review before it appears publicly.', 'Feedback received');
+                if (result.published)
+                    setFeedback(current => [result.feedback, ...current.filter(item => item.id !== result.feedback.id)].slice(0, 10));
+                notify(
+                    'success',
+                    result.published
+                        ? 'Thank you. Your feedback is now visible on this product.'
+                        : 'Thank you. Your feedback was submitted and is awaiting admin review before it appears publicly.',
+                    result.published ? 'Feedback published' : 'Feedback received',
+                );
             } catch (error) {
                 notify('error', error instanceof Error ? error.message : 'Could not submit product feedback.', 'Feedback not sent');
             }
         });
+    }
+
+    async function reportFeedback(feedbackId: string) {
+        setReportingFeedbackId(feedbackId);
+        try {
+            const result = await reportProductFeedbackAction(feedbackId);
+            if (!result.success)
+                throw new Error(result.error || 'Could not report this feedback.');
+            setReportedFeedbackIds(current => new Set(current).add(feedbackId));
+            notify(
+                'success',
+                result.alreadyReported ? 'You have already reported this feedback.' : 'Thanks. An admin will review your report.',
+                'Report received',
+            );
+        } catch (error) {
+            notify('error', error instanceof Error ? error.message : 'Could not report this feedback.', 'Report not sent');
+        } finally {
+            setReportingFeedbackId('');
+        }
     }
 
     return (
@@ -59,7 +89,7 @@ export default function ProductFeedbackSection({ productId, initialFeedback }: {
             </div>
 
             {expanded && <div id={`product-feedback-${productId}`} className="border-t border-slate-100 px-4 pb-5 pt-4 sm:px-6 sm:pb-6">
-                <p className="text-xs leading-5 text-slate-500">Reviews are checked by the admin before appearing. They are shopper-submitted and are not verified-purchase badges.</p>
+                <p className="text-xs leading-5 text-slate-500">{autoPublishEnabled ? 'New feedback appears immediately. Report feedback you think is inappropriate.' : 'Feedback is checked by the admin before appearing.'} Reviews are shopper-submitted and are not verified-purchase badges.</p>
                 {feedback.length > 0
                     ? <div aria-label="Latest product reviews" className="-mx-4 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:gap-4 sm:px-6">
                         {feedback.slice(0, 10).map(item => <article key={item.id} className="w-[min(82vw,360px)] min-w-[260px] shrink-0 snap-start rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-violet-50/60 p-3 shadow-sm sm:p-4">
@@ -68,6 +98,16 @@ export default function ProductFeedbackSection({ productId, initialFeedback }: {
                                 <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-100 bg-amber-50 px-2.5 py-1 text-xs font-bold shadow-sm drop-shadow-[0_1px_1px_rgba(180,83,9,0.3)]" aria-label={`${item.rating} out of 5 stars`}>{Array.from({ length: 5 }, (_, index) => <FaStar key={index} aria-hidden="true" className={`h-3 w-3 ${index < item.rating ? 'text-amber-400' : 'text-slate-200'}`}/>)}</span>
                             </div>
                             <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm leading-5 text-slate-600">{item.message}</p>
+                            <div className="mt-3 flex justify-end">
+                                <button
+                                    type="button"
+                                    disabled={reportingFeedbackId === item.id || reportedFeedbackIds.has(item.id)}
+                                    onClick={() => void reportFeedback(item.id)}
+                                    className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 transition hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    {reportedFeedbackIds.has(item.id) ? 'Reported' : reportingFeedbackId === item.id ? 'Reporting…' : 'Report'}
+                                </button>
+                            </div>
                         </article>)}
                     </div>
                     : <p className="mt-4 rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">No reviews yet. Be the first to share helpful feedback.</p>}

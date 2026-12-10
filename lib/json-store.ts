@@ -11,7 +11,7 @@ const defaults: Record<JsonFileName, unknown> = {
     'orders.json': [], 'analytics.json': [], 'counters.json': {}, 'likes.json': [],
     'auth_otps.json': [], 'music.json': [],
     'music_settings.json': { enabled: true, updated_at: null },
-    'site_settings.json': { admin_whatsapp: '' },
+    'site_settings.json': { admin_whatsapp: '', product_feedback_auto_publish: false },
     'customer_inquiries.json': [], 'product_feedback.json': [],
 };
 

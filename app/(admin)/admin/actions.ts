@@ -11,7 +11,7 @@ import type { BannerIntervalUnit, BannerSettings } from '../../(public)/componen
 import { getBrandSettings, saveBrandSettings } from '../../../lib/branding';
 import { saveStorefrontTheme } from '../../../lib/storefront-theme';
 import { getOwnerAbout, saveOwnerAbout } from '../../../lib/about';
-import { getAdminCustomerContent, getAdminCustomerContentCount, markCustomerInquiryRead, moderateProductFeedback, removeProductFeedback } from '../../../lib/customer-content';
+import { clearProductFeedbackReports, getAdminCustomerContent, getAdminCustomerContentCount, markCustomerInquiryRead, moderateProductFeedback, removeProductFeedback, setProductFeedbackAutoPublish } from '../../../lib/customer-content';
 import { deleteUpgradeAnnouncement, getUpgradeAnnouncement, saveUpgradeAnnouncement } from '../../../lib/announcements';
 import { createSupabaseAdminClient } from '../../../server/supabase-admin';
 import { createSupabaseServerClient, getAuthCallbackUrl } from '../../../server/supabase';
@@ -2633,6 +2633,19 @@ export async function getAdminCustomerContentCountAction() {
     return getAdminCustomerContentCount();
 }
 
+export async function saveProductFeedbackAutoPublishAction(enabled: boolean) {
+    await requireAdmin();
+    if (typeof enabled !== 'boolean')
+        return { success: false as const, error: 'Choose a valid feedback publishing setting.' };
+    try {
+        await setProductFeedbackAutoPublish(enabled);
+        revalidatePath('/admin');
+        return { success: true as const, enabled };
+    } catch (error) {
+        return { success: false as const, error: error instanceof Error ? error.message : 'Could not save feedback settings.' };
+    }
+}
+
 export async function markCustomerInquiryReadAction(id: string) {
     await requireAdmin();
     try {
@@ -2673,5 +2686,18 @@ export async function deleteProductFeedbackAction(id: string) {
         return { success: true };
     } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : 'Could not delete product feedback.' };
+    }
+}
+
+export async function clearProductFeedbackReportsAction(id: string) {
+    await requireAdmin();
+    try {
+        const cleared = await clearProductFeedbackReports(String(id || ''));
+        if (!cleared)
+            return { success: false as const, error: 'No reports remain for this feedback.' };
+        revalidatePath('/admin');
+        return { success: true as const };
+    } catch (error) {
+        return { success: false as const, error: error instanceof Error ? error.message : 'Could not clear feedback reports.' };
     }
 }

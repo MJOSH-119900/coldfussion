@@ -11,6 +11,8 @@ import { DEFAULT_VENDOR_ONBOARDING_SETTINGS, type VendorOnboardingSettings } fro
 import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
 import { getUploadLimitsAction } from '../../upload-settings/actions';
 import { DEFAULT_UPLOAD_LIMITS, formatUploadLimit, type UploadLimits } from '../../../lib/upload-limits';
+import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js/min';
+import { normalizeVendorWhatsAppNumber } from '../../../lib/vendor-phone-number';
 import { FaArrowUpRightFromSquare, FaCheck } from 'react-icons/fa6';
 
 const businessFields = [
@@ -19,11 +21,15 @@ const businessFields = [
     { name: 'owner_name', label: 'Owner full name', type: 'text', placeholder: 'Name of the primary contact', autoComplete: 'name' },
     { name: 'email_username', label: 'Gmail username', type: 'text', placeholder: 'yourname', autoComplete: 'off' },
     { name: 'confirm_email_username', label: 'Re-enter Gmail username', type: 'text', placeholder: 'Enter the same name again', autoComplete: 'off' },
-    { name: 'whatsapp_number', label: 'WhatsApp number', type: 'tel', placeholder: 'Include your country code e.g Nigeria: +2349078987656', autoComplete: 'tel' },
+    { name: 'whatsapp_number', label: 'WhatsApp number', type: 'tel', placeholder: 'Enter your local number', autoComplete: 'tel-national' },
     { name: 'business_address', label: 'Business address', type: 'text', placeholder: 'City and business location', autoComplete: 'street-address' },
 ] as const;
 
 const fieldClass = 'mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-100';
+const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
+const phoneCountries = getCountries()
+    .map(code => ({ code, name: countryNames.of(code) || code, callingCode: getCountryCallingCode(code) }))
+    .sort((left, right) => left.name.localeCompare(right.name));
 
 function cleanGmailUsername(value: string) {
     return value.replace(/\s+/g, '').replace(/@gmail\.com$/i, '').replace(/@.*$/, '').replace(/[^a-zA-Z0-9.]/g, '').slice(0, 30);
@@ -44,6 +50,8 @@ export default function VendorRegister() {
     const [applicationEmail, setApplicationEmail] = useState('');
     const [emailUsername, setEmailUsername] = useState('');
     const [confirmEmailUsername, setConfirmEmailUsername] = useState('');
+    const [phoneCountry, setPhoneCountry] = useState<CountryCode>('NG');
+    const [phoneInput, setPhoneInput] = useState('');
     const [submittedPayment, setSubmittedPayment] = useState<{ required: boolean; amount: number }>({ required: false, amount: 0 });
     const [requestingSetupLink, setRequestingSetupLink] = useState(false);
     const [setupRequestMessage, setSetupRequestMessage] = useState('');
@@ -106,18 +114,30 @@ export default function VendorRegister() {
 
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        const form = event.currentTarget;
         const invalidPaymentField = document.getElementById('seller-payment-section')?.querySelector(':invalid') as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
         if (invalidPaymentField) {
             invalidPaymentField.focus();
             invalidPaymentField.reportValidity();
             return;
         }
+        const whatsappNumber = normalizeVendorWhatsAppNumber(phoneInput, phoneCountry);
+        if (!whatsappNumber) {
+            setFieldErrors({ whatsapp_number: 'Enter a valid WhatsApp number for the selected country.' });
+            setStep(1);
+            requestAnimationFrame(() => {
+                const phoneField = form.elements.namedItem('whatsapp_number');
+                if (phoneField instanceof HTMLElement) phoneField.focus();
+            });
+            return;
+        }
         setPending(true);
         setError('');
         setFieldErrors({});
-        const form = event.currentTarget;
         try {
-            const result = await registerVendorAction(new FormData(form));
+            const formData = new FormData(form);
+            formData.set('whatsapp_number', whatsappNumber);
+            const result = await registerVendorAction(formData);
             if (!result.success) {
                 const message = result.error || 'Registration failed.';
                 if (result.field) {
@@ -243,7 +263,24 @@ export default function VendorRegister() {
                     {field.label}
                     {field.name === 'email_username' || field.name === 'confirm_email_username'
                       ? <><div className={`mt-2 flex overflow-hidden rounded-xl border bg-slate-50 focus-within:border-violet-500 focus-within:ring-4 focus-within:ring-violet-100 ${fieldErrors[field.name] ? 'border-red-400' : 'border-slate-200'}`}><input required name={field.name} type="text" minLength={6} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9.]{4,28}[A-Za-z0-9]" title="Use 6 to 30 Gmail username characters: letters, numbers, and periods. Do not use consecutive periods." placeholder={field.placeholder} autoComplete={field.autoComplete} value={field.name === 'email_username' ? emailUsername : confirmEmailUsername} onChange={event => { const clean = cleanGmailUsername(event.currentTarget.value); if (field.name === 'email_username') setEmailUsername(clean); else setConfirmEmailUsername(clean); }} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className="min-w-0 flex-1 bg-transparent px-4 py-3 text-slate-900 outline-none placeholder:text-slate-400"/><span className="flex items-center border-l border-slate-200 bg-violet-50 px-3 text-sm font-bold text-violet-800">@gmail.com</span></div>{field.name === 'email_username' && <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">Enter only the name before @gmail.com. Spaces and email domains are removed as you type.</span>}{fieldErrorText(field.name)}</>
-                      : <><input required name={field.name} type={field.type} placeholder={field.placeholder} autoComplete={field.autoComplete} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className={`${fieldClass} ${fieldErrors[field.name] ? 'border-red-400' : ''}`}/>{field.name === 'whatsapp_number' && <span className="mt-1 block text-xs font-normal text-slate-500">Use an active WhatsApp number with country code; buyers need it to contact you at checkout.</span>}{fieldErrorText(field.name)}</>}
+                      : field.name === 'whatsapp_number'
+                        ? <>
+                            <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+                              <select aria-label="WhatsApp country" value={phoneCountry} onChange={event => {
+                                const selectedCountry = phoneCountries.find(country => country.code === event.target.value);
+                                if (selectedCountry) setPhoneCountry(selectedCountry.code);
+                              }} className={`${fieldClass} mt-0 min-w-0`}>
+                                {phoneCountries.map(country => <option key={country.code} value={country.code}>{country.name} (+{country.callingCode})</option>)}
+                              </select>
+                              <div className={`flex min-w-0 overflow-hidden rounded-xl border bg-slate-50 focus-within:border-violet-500 focus-within:ring-4 focus-within:ring-violet-100 ${fieldErrors.whatsapp_number ? 'border-red-400' : 'border-slate-200'}`}>
+                                <span aria-hidden="true" className="flex items-center border-r border-slate-200 bg-violet-50 px-3 text-sm font-bold text-violet-800">+{getCountryCallingCode(phoneCountry)}</span>
+                                <input required name="whatsapp_number" type="tel" inputMode="tel" autoComplete={field.autoComplete} value={phoneInput} onChange={event => setPhoneInput(event.target.value)} placeholder={field.placeholder} maxLength={25} aria-invalid={Boolean(fieldErrors.whatsapp_number)} aria-describedby={fieldErrors.whatsapp_number ? 'whatsapp_number-error' : undefined} className="min-w-0 flex-1 bg-transparent px-3 py-3 text-slate-900 outline-none placeholder:text-slate-400"/>
+                              </div>
+                            </div>
+                            <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">Choose your country and enter your local number. The country code is added automatically; numbers with or without a leading zero are accepted.</span>
+                            {fieldErrorText(field.name)}
+                          </>
+                        : <><input required name={field.name} type={field.type} placeholder={field.placeholder} autoComplete={field.autoComplete} aria-invalid={Boolean(fieldErrors[field.name])} aria-describedby={fieldErrors[field.name] ? `${field.name}-error` : undefined} className={`${fieldClass} ${fieldErrors[field.name] ? 'border-red-400' : ''}`}/>{fieldErrorText(field.name)}</>}
                   </label>)}
                 </div>
                 <label className="mt-5 block text-sm font-bold text-slate-700">

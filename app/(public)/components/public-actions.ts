@@ -1,8 +1,10 @@
 'use server';
+import { createHash, randomUUID } from 'crypto';
+import { cookies } from 'next/headers';
 import { readJson } from '../../../lib/json-store';
 import { Product } from './types/store';
 import { getBrandSettings } from '../../../lib/branding';
-import { submitCustomerInquiry, submitProductFeedback } from '../../../lib/customer-content';
+import { reportProductFeedback, submitCustomerInquiry, submitProductFeedback } from '../../../lib/customer-content';
 import { isVendorSubscriptionActive } from '../../../lib/vendor-onboarding';
 import { createSupabaseServerClient } from '../../../server/supabase';
 import { isNotificationActive, type StoreNotification } from '../../../lib/notification-types';
@@ -166,14 +168,50 @@ export async function submitCustomerInquiryAction(formData: FormData) {
 
 export async function submitProductFeedbackAction(formData: FormData) {
     try {
-        await submitProductFeedback({
+        const feedback = await submitProductFeedback({
             productId: formData.get('product_id'),
             name: formData.get('name'),
             rating: formData.get('rating'),
             message: formData.get('message'),
         });
-        return { success: true };
+        return {
+            success: true,
+            published: feedback.status === 'approved',
+            feedback: {
+                id: feedback.id,
+                product_id: feedback.product_id,
+                product_title: feedback.product_title,
+                name: feedback.name,
+                rating: feedback.rating,
+                message: feedback.message,
+                created_at: feedback.created_at,
+                status: feedback.status,
+            },
+        };
     } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : 'Could not submit product feedback.' };
+    }
+}
+
+export async function reportProductFeedbackAction(feedbackId: string) {
+    try {
+        const cookieStore = await cookies();
+        const cookieName = 'product_feedback_reporter';
+        let reporterId = cookieStore.get(cookieName)?.value;
+        if (!reporterId || !/^[0-9a-f-]{36}$/i.test(reporterId)) {
+            reporterId = randomUUID();
+            cookieStore.set(cookieName, reporterId, {
+                httpOnly: true,
+                secure: process.env.NODE_ENV === 'production',
+                sameSite: 'lax',
+                path: '/',
+                maxAge: 60 * 60 * 24 * 365,
+            });
+        }
+        const reporterHash = createHash('sha256').update(reporterId).digest('hex');
+        const result = await reportProductFeedback(feedbackId, reporterHash);
+        return { success: true, alreadyReported: result.alreadyReported };
+    } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : 'Could not report this feedback.' };
     }
 }

@@ -153,6 +153,7 @@ export interface ProductFeedback {
     message: string;
     created_at: string;
     status: 'pending' | 'approved' | 'rejected';
+    report_count?: number;
 }
 export interface CartItem extends Product {
     quantity: number;
