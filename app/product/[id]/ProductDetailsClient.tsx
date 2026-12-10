@@ -75,9 +75,9 @@ export default function ProductDetailsClient({ product, related, feedback }: {
       <div className="grid gap-10 md:grid-cols-2">
         <div>
           <div className="overflow-hidden rounded-3xl bg-slate-100">
-            {gallery[activeImage] ? <img src={gallery[activeImage]} alt={product.title} decoding="async" className="h-[420px] w-full object-cover sm:h-[520px]"/> : <div className="grid h-[420px] place-items-center text-slate-400">No image available</div>}
+            {gallery[activeImage] ? <img src={gallery[activeImage]} alt={product.title} decoding="async" className="h-[420px] w-full object-contain sm:h-[520px]"/> : <div className="grid h-[420px] place-items-center text-slate-400">No image available</div>}
           </div>
-          {gallery.length > 1 && <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-7">{gallery.map((src, index) => <button key={`${src}-${index}`} onClick={() => selectGalleryImage(index)} aria-label={`View product image ${index + 1}`} className={`overflow-hidden rounded-xl border-2 ${activeImage === index ? 'border-violet-600' : 'border-transparent'}`}>{loadedGalleryImages.has(index) ? <img src={src} alt="" loading="lazy" decoding="async" className="h-16 w-full object-cover sm:h-20"/> : <span aria-hidden="true" className="grid h-16 w-full place-items-center bg-slate-200 text-sm font-bold text-slate-500 sm:h-20">{index + 1}</span>}</button>)}</div>}
+          {gallery.length > 1 && <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-7">{gallery.map((src, index) => <button key={`${src}-${index}`} onClick={() => selectGalleryImage(index)} aria-label={`View product image ${index + 1}`} className={`overflow-hidden rounded-xl border-2 ${activeImage === index ? 'border-violet-600' : 'border-transparent'}`}>{loadedGalleryImages.has(index) ? <img src={src} alt="" loading="lazy" decoding="async" className="h-16 w-full object-contain sm:h-20"/> : <span aria-hidden="true" className="grid h-16 w-full place-items-center bg-slate-200 text-sm font-bold text-slate-500 sm:h-20">{index + 1}</span>}</button>)}</div>}
         </div>
         <div className="py-2">
           <div className="flex flex-wrap gap-2">

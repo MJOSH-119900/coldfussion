@@ -23,7 +23,7 @@ export default function ProductCard({ product, compact = false }: {
       <div className="relative">
         <Link href={`/product/${product.id}`} className="block">
           <div className={`${compact ? 'h-40' : 'h-56'} overflow-hidden bg-slate-100`}>
-            {image ? <img src={image} alt={product.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/> : <div className="grid h-full place-items-center text-slate-400">No image</div>}
+            {image ? <img src={image} alt={product.title} loading="lazy" decoding="async" className="h-full w-full object-contain"/> : <div className="grid h-full place-items-center text-slate-400">No image</div>}
           </div>
         </Link>
         <div className="absolute left-3 top-3 flex flex-wrap gap-1">
