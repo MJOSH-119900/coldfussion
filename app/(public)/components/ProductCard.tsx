@@ -27,7 +27,7 @@ export default function ProductCard({ product, compact = false }: {
           </div>
         </Link>
         <div className="absolute left-3 top-3 flex flex-wrap gap-1">
-          {product.is_custom && <span className="rounded-full bg-violet-700 px-2.5 py-1 text-[10px] font-black uppercase text-white">Custom:</span>}
+          {product.is_custom && <span className="rounded-full bg-violet-700 px-2.5 py-1 text-[10px] font-black uppercase text-white">Custom</span>}
           {product.is_featured && product.featured_until && Date.parse(product.featured_until) > Date.now() && <span className="rounded-full bg-amber-500 px-2.5 py-1 text-[10px] font-bold uppercase text-white">Featured</span>}
           {product.giveaway && <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-bold uppercase text-white">Giveaway</span>}
           {discounted && <span className="rounded-full bg-red-600 px-2.5 py-1 text-[10px] font-bold uppercase text-white">Slash price</span>}
