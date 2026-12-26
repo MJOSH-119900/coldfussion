@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { getVendorApplicationSettingsAction, registerVendorAction, requestVendorWhatsAppSetupLinkAction } from '../../(admin)/admin/actions';
 import { useToast } from '../../components/ToastProvider';
 import { useBranding } from '../../(public)/components/BrandingProvider';
@@ -180,7 +179,6 @@ export default function VendorRegister() {
       <div className="relative mx-auto max-w-5xl">
         <header className="mb-8 flex items-center justify-between gap-4">
           <Link href="/" className="flex min-w-0 items-center gap-3">
-            {brand.logo && <Image src={brand.logo} alt="" width={40} height={40} className="h-10 w-10 rounded-xl bg-white p-1 object-contain shadow-sm ring-1 ring-slate-200"/>}
             <span className="truncate text-sm font-extrabold uppercase tracking-[.14em] text-slate-800">{brand.companyName} marketplace</span>
           </Link>
           <Link href="/vendor/login" className="shrink-0 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-violet-200 hover:text-violet-700">Seller sign in</Link>
