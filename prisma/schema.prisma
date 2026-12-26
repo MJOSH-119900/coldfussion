@@ -125,6 +125,8 @@ model VendorRequest {
   status              String
   businessName        String  @map("business_name")
   ownerName           String  @map("owner_name")
+  bankAccountName     String  @default("") @map("bank_account_name")
+  socialMediaUrl      String  @default("") @map("social_media_url")
   email               String
   username            String  @default("")
   supabaseUid         String? @map("supabase_uid")

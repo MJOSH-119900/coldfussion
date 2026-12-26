@@ -334,8 +334,17 @@ export default function VendorRegister() {
 
               <section aria-labelledby="seller-verification-heading" className={`border-t border-slate-100 pt-8 ${step === 1 ? '' : 'hidden'}`}>
                 <h2 id="seller-verification-heading" className="text-lg font-black text-slate-900">Business verification</h2>
-                <p className="mt-1 text-sm leading-6 text-slate-600">Upload one valid CAC certificate or NIN document that matches the document type you select. Use a clear, complete, readable image or PDF with no blur, glare, or cut-off details. The document is used to verify your business and identity for approval and is only shared with administrators reviewing your application.</p>
+                <p className="mt-1 text-sm leading-6 text-slate-600">Provide the name on your bank account and a public social media profile where we can review your business activity. These details help our team review your application.</p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm font-bold text-slate-700">Name on bank account
+                    <input required name="bank_account_name" maxLength={120} autoComplete="name" placeholder="Enter the account holder name" aria-invalid={Boolean(fieldErrors.bank_account_name)} aria-describedby={fieldErrors.bank_account_name ? 'bank_account_name-error' : undefined} className={`${fieldClass} ${fieldErrors.bank_account_name ? 'border-red-400' : ''}`}/>
+                    {fieldErrorText('bank_account_name')}
+                  </label>
+                  <label className="block text-sm font-bold text-slate-700">Active social media profile
+                    <input required name="social_media_url" type="url" maxLength={500} placeholder="https://instagram.com/yourbusiness" aria-invalid={Boolean(fieldErrors.social_media_url)} aria-describedby={fieldErrors.social_media_url ? 'social_media_url-error' : undefined} className={`${fieldClass} ${fieldErrors.social_media_url ? 'border-red-400' : ''}`}/>
+                    {fieldErrorText('social_media_url')}
+                  </label>
+                  {onboardingSettings.legacy_identity_enabled && <>
                   <label className="block text-sm font-bold text-slate-700">Document type
                     <select required name="verification_doc_type" defaultValue="" aria-invalid={Boolean(fieldErrors.verification_doc_type)} aria-describedby={fieldErrors.verification_doc_type ? 'verification_doc_type-error' : undefined} className={`${fieldClass} ${fieldErrors.verification_doc_type ? 'border-red-400' : ''}`}>
                       <option value="" disabled>Select CAC or NIN</option>
@@ -349,6 +358,7 @@ export default function VendorRegister() {
                     <span className="mt-1 block text-xs font-normal text-slate-500">PDF, JPG, PNG, or WEBP; maximum 1 MB.</span>
                     {fieldErrorText('verification_document')}
                   </label>
+                  </>}
                 </div>
               </section>
 

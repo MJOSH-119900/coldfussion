@@ -406,6 +406,8 @@ type VendorApplicationSummary = {
     status: string;
     business_name?: string;
     owner_name?: string;
+    bank_account_name?: string;
+    social_media_url?: string;
     email?: string;
     whatsapp_number?: string;
     product_main_category?: string;
@@ -698,6 +700,8 @@ function VendorSection() {
         {selectedApplication?.payment_required && <p className="mt-3 text-sm text-slate-600">Application payment: ₦{Number(selectedApplication.payment_amount || 0).toLocaleString()} · {selectedApplication.payment_instructions}</p>}
         {selectedApplication && <div className="mt-3 rounded-xl border border-slate-200 bg-white p-4 text-sm">
           <p className="font-bold">Applicant: {selectedApplication.username || 'No username'} · Verification: {selectedApplication.verification_doc_type || 'Not provided'}</p>
+          <p className="mt-2 text-slate-700">Bank account name: <strong>{selectedApplication.bank_account_name || 'Not provided'}</strong></p>
+          <p className="mt-1 text-slate-700">Social profile: {selectedApplication.social_media_url ? <a href={selectedApplication.social_media_url} target="_blank" rel="noopener noreferrer" className="font-bold text-violet-700 underline">Open profile</a> : 'Not provided'}</p>
           {selectedApplication.setup_link_requested_at && <p role="status" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">Vendor requested a one-time WhatsApp setup link · {new Date(selectedApplication.setup_link_requested_at).toLocaleString()}</p>}
           <div className="mt-2 flex flex-wrap gap-4">
             {selectedApplication.verification_document_url && <a href={selectedApplication.verification_document_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-bold text-violet-700">View CAC / NIN document <FaArrowUpRightFromSquare aria-hidden="true" className="h-3 w-3"/></a>}

@@ -2357,6 +2357,8 @@ export async function registerVendorAction(data: FormData) {
     const username = String(data.get('username') || '').trim();
     const businessName = String(data.get('business_name') || '').trim();
     const ownerName = String(data.get('owner_name') || '').trim();
+    const bankAccountName = String(data.get('bank_account_name') || '').trim().replace(/\s+/g, ' ');
+    const socialMediaUrl = String(data.get('social_media_url') || '').trim();
     const whatsappNumber = normalizeWhatsAppNumber(data.get('whatsapp_number'));
     const businessAddress = String(data.get('business_address') || '').trim();
     const businessDescription = String(data.get('business_description') || '').trim();
@@ -2386,20 +2388,27 @@ export async function registerVendorAction(data: FormData) {
     if (!marketplaceConsentAccepted)
         return { success: false, field: 'marketplace_consent', error: 'Please acknowledge the marketplace safety note before submitting your application.' };
     if (!businessDescription) return { success: false, field: 'business_description', error: 'Describe what your business sells.' };
-    if (!['CAC', 'NIN'].includes(verificationDocType))
+    const onboardingSettings = await readVendorApplicationSettings();
+    if (!bankAccountName || bankAccountName.length > 120)
+        return { success: false, field: 'bank_account_name', error: 'Enter the name shown on your bank account.' };
+    let parsedSocialUrl: URL;
+    try { parsedSocialUrl = new URL(socialMediaUrl); } catch { return { success: false, field: 'social_media_url', error: 'Enter a valid public social media profile URL.' }; }
+    if (!['https:', 'http:'].includes(parsedSocialUrl.protocol) || socialMediaUrl.length > 500)
+        return { success: false, field: 'social_media_url', error: 'Enter a valid public social media profile URL.' };
+    if (onboardingSettings.legacy_identity_enabled && !['CAC', 'NIN'].includes(verificationDocType))
         return { success: false, field: 'verification_doc_type', error: 'Choose whether the file you are uploading is a CAC certificate or NIN document.' };
     if (!productSubcategory || !isValidProductCategoryPair(productMainCategory, productSubcategory))
         return { success: false, field: !productMainCategory ? 'product_main_category' : 'product_subcategory', error: 'Choose a valid main category and one of its subcategories.' };
     if (!requestedBrand || requestedBrand.length > 80)
         return { success: false, field: 'requested_brand', error: 'Enter the first brand name, or enter “Unbranded” if your products have no brand.' };
-    const onboardingSettings = await readVendorApplicationSettings();
     const emailEnabled = await areEmailNotificationsEnabled();
     if (confirmationEmailUsername !== emailUsername)
         return { success: false, field: 'confirm_email_username', error: 'The Gmail usernames do not match. Re-enter the same name before @gmail.com.' };
-    let verificationFile: Awaited<ReturnType<typeof validateVendorDocumentFile>>;
+    let verificationFile: Awaited<ReturnType<typeof validateVendorDocumentFile>> | undefined;
     let receiptFile: Awaited<ReturnType<typeof validateVendorDocumentFile>> | undefined;
     try {
-        verificationFile = await validateVendorDocumentFile(data.get('verification_document'), 'verification document');
+        if (onboardingSettings.legacy_identity_enabled)
+            verificationFile = await validateVendorDocumentFile(data.get('verification_document'), 'verification document');
         if (onboardingSettings.payment_enabled)
             receiptFile = await validateVendorDocumentFile(data.get('payment_receipt'), 'payment receipt');
     } catch (error) {
@@ -2442,12 +2451,12 @@ export async function registerVendorAction(data: FormData) {
     const uploadedPrivatePaths: string[] = [];
     let uploadingField: 'verification_document' | 'payment_receipt' = 'verification_document';
     try {
-        verificationDocPath = await uploadVendorVerificationFile(
+        if (verificationFile) verificationDocPath = await uploadVendorVerificationFile(
             `${requestId}/identity/${verificationDocType.toLowerCase()}-${Date.now()}${verificationFile.extension}`,
             verificationFile.bytes,
             verificationFile.contentType,
         );
-        uploadedPrivatePaths.push(verificationDocPath);
+        if (verificationDocPath) uploadedPrivatePaths.push(verificationDocPath);
         if (receiptFile) {
             uploadingField = 'payment_receipt';
             paymentReceiptPath = await uploadVendorVerificationFile(
@@ -2475,9 +2484,9 @@ export async function registerVendorAction(data: FormData) {
     }
     const request = {
         request_id: requestId, status: 'pending', username, business_name: businessName, owner_name: ownerName, email,
-        whatsapp_number: whatsappNumber, business_address: businessAddress, business_category: productMainCategory,
+        whatsapp_number: whatsappNumber, business_address: businessAddress, bank_account_name: bankAccountName, social_media_url: socialMediaUrl, business_category: productMainCategory,
         business_description: businessDescription, product_main_category: productMainCategory, listing_mode: listingMode,
-        product_subcategory: productSubcategory, requested_brand: requestedBrand, logo, verification_doc_type: verificationDocType,
+        product_subcategory: productSubcategory, requested_brand: requestedBrand, logo, verification_doc_type: verificationFile ? verificationDocType : '',
         verification_doc_path: verificationDocPath, payment_receipt_path: paymentReceiptPath,
         payment_required: onboardingSettings.payment_enabled, payment_amount: onboardingSettings.payment_enabled ? onboardingSettings.payment_amount : null,
         payment_instructions: onboardingSettings.payment_enabled ? onboardingSettings.payment_instructions : '',

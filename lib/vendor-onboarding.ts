@@ -5,6 +5,7 @@ export type VendorOnboardingSettings = {
     payment_amount: number;
     payment_instructions: string;
     default_access_days: number;
+    legacy_identity_enabled: boolean;
 };
 
 export const DEFAULT_VENDOR_ONBOARDING_SETTINGS: VendorOnboardingSettings = {
@@ -12,6 +13,7 @@ export const DEFAULT_VENDOR_ONBOARDING_SETTINGS: VendorOnboardingSettings = {
     payment_amount: 0,
     payment_instructions: '',
     default_access_days: 0,
+    legacy_identity_enabled: false,
 };
 
 export function normalizeVendorOnboardingSettings(value: unknown): VendorOnboardingSettings {
@@ -21,6 +23,7 @@ export function normalizeVendorOnboardingSettings(value: unknown): VendorOnboard
         payment_amount: Number.isFinite(Number(settings.payment_amount)) ? Math.max(0, Math.floor(Number(settings.payment_amount))) : 0,
         payment_instructions: String(settings.payment_instructions || '').trim().slice(0, 2000),
         default_access_days: Number.isFinite(Number(settings.default_access_days)) ? Math.max(0, Math.min(3650, Math.floor(Number(settings.default_access_days)))) : 0,
+        legacy_identity_enabled: settings.legacy_identity_enabled === true,
     };
 }
 
