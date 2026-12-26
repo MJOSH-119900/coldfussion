@@ -32,6 +32,13 @@ import { isNotificationActive, type NotificationAudience, type StoreNotification
 import type { SupportSettings } from '../../../lib/support-types';
 import { normalizeLatestProducts } from '../../../lib/latest-products';
 import { normalizeWhatsAppNumber } from '../../../lib/whatsapp-number';
+import { canSaveVendorProductListingType } from '../../../lib/vendor-listing-mode';
+import {
+    approveVendorVerificationReplacement,
+    requestAnotherVendorVerificationUpload,
+    requestVendorVerificationReplacement,
+    type VendorVerificationReplacementState,
+} from '../../../lib/vendor-document-replacement';
 const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 async function readVendorPricing() {
@@ -431,8 +438,11 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
         select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStatus: true, subscriptionStartedAt: true, subscriptionExpiresAt: true, listingMode: true },
     }) : null;
     if (session.role === 'vendor') {
-        const permittedMode = vendorEntitlements?.listingMode || 'both';
-        if (permittedMode !== 'both' && isCustom !== (permittedMode === 'custom') && (!existing || Boolean(existing.is_custom) !== isCustom))
+        if (!vendorEntitlements) return { success: false, error: 'Your vendor listing permissions could not be verified. Contact an administrator.' };
+        const permittedMode = vendorEntitlements.listingMode;
+        if (permittedMode !== 'standard' && permittedMode !== 'custom' && permittedMode !== 'both')
+            return { success: false, error: 'Your vendor listing permissions are invalid. Contact an administrator.' };
+        if (!canSaveVendorProductListingType(permittedMode, isCustom, existing ? Boolean(existing.is_custom) : undefined))
             return { success: false, error: `Your vendor account is enabled for ${permittedMode === 'custom' ? 'custom made-to-order' : 'ready-to-buy'} listings. Request the “Unlock both listing types” add-on to switch or use both.` };
         if (vendorEntitlements?.subscriptionStatus && vendorEntitlements.subscriptionStatus !== 'active')
             return { success: false, error: 'Your subscription is not active. Request renewal from the vendor dashboard.' };
@@ -969,7 +979,7 @@ export async function getVendorProductAccessAction(): Promise<VendorProductAcces
         category_product_limits: categorySlotLimitsFromRequests(categoryCapacityRequests),
         category_product_usage: categoryProducts.reduce((counts, product) => { counts[product.category] = (counts[product.category] || 0) + 1; return counts; }, {} as Record<string, number>),
         subscription_expires_at: entitlements?.subscriptionExpiresAt,
-        listing_mode: entitlements?.listingMode === 'standard' || entitlements?.listingMode === 'custom' || entitlements?.listingMode === 'both' ? entitlements.listingMode : 'both',
+        listing_mode: entitlements?.listingMode === 'standard' || entitlements?.listingMode === 'custom' || entitlements?.listingMode === 'both' ? entitlements.listingMode : 'standard',
     };
 }
 
@@ -1952,6 +1962,292 @@ export async function updateVendorStatusAction(vendorId: string, status: 'approv
     }, []);
     return found ? { success: true } : { success: false, error: 'Vendor not found' };
 }
+
+function getVendorVerificationReplacementState(request: VendorVerificationReplacementState) {
+    return {
+        status: request.verificationReplacementStatus,
+        reason: request.verificationReplacementReason,
+        adminNote: request.verificationReplacementAdminNote,
+        requestedAt: request.verificationReplacementRequestedAt,
+        requestedBy: request.verificationReplacementRequestedBy,
+        submittedAt: request.verificationReplacementSubmittedAt,
+        documentType: request.verificationReplacementDocType,
+    };
+}
+
+export async function getAdminVendorVerificationReplacementStatusAction(vendorId: string) {
+    await requireAdmin();
+    const id = String(vendorId || '').trim();
+    if (!id) return null;
+    const request = await prisma.vendorRequest.findFirst({
+        where: { vendorId: id, status: 'approved' },
+        orderBy: { createdAt: 'desc' },
+        select: {
+            verificationDocPath: true,
+            verificationDocType: true,
+            verificationReplacementStatus: true,
+            verificationReplacementReason: true,
+            verificationReplacementPath: true,
+            verificationReplacementDocType: true,
+            verificationReplacementRequestedAt: true,
+            verificationReplacementRequestedBy: true,
+            verificationReplacementSubmittedAt: true,
+            verificationReplacementReviewedAt: true,
+            verificationReplacementAdminNote: true,
+        },
+    });
+    return request ? {
+        ...getVendorVerificationReplacementState(request),
+        cleanupPending: Boolean(request.verificationReplacementPath && request.verificationReplacementStatus !== 'submitted'),
+    } : null;
+}
+
+export async function requestApprovedVendorDocumentReplacementAction(vendorId: string) {
+    const admin = await requireAdmin();
+    const id = String(vendorId || '').trim();
+    if (!id) return { success: false as const, error: 'Choose a vendor.' };
+    const request = await prisma.vendorRequest.findFirst({
+        where: { vendorId: id, status: 'approved' },
+        orderBy: { createdAt: 'desc' },
+        select: {
+            requestId: true,
+            verificationDocPath: true,
+            verificationDocType: true,
+            verificationReplacementStatus: true,
+            verificationReplacementReason: true,
+            verificationReplacementPath: true,
+            verificationReplacementDocType: true,
+            verificationReplacementRequestedAt: true,
+            verificationReplacementRequestedBy: true,
+            verificationReplacementSubmittedAt: true,
+            verificationReplacementReviewedAt: true,
+            verificationReplacementAdminNote: true,
+        },
+    });
+    if (!request) return { success: false as const, error: 'No approved verification application was found for this vendor.' };
+
+    const now = new Date().toISOString();
+    const transition = requestVendorVerificationReplacement(
+        request,
+        'Please upload the correct CAC or NIN verification document.',
+        now,
+        admin.email,
+    );
+    if (!transition.success) return transition;
+
+    const updated = await prisma.vendorRequest.updateMany({
+        where: {
+            requestId: request.requestId,
+            status: 'approved',
+            verificationReplacementStatus: request.verificationReplacementStatus,
+            verificationReplacementPath: request.verificationReplacementPath,
+        },
+        data: transition.update,
+    });
+    if (updated.count !== 1) return { success: false as const, error: 'The application changed. Refresh and try again.' };
+    revalidatePath('/admin');
+    revalidatePath('/vendor/dashboard');
+    return { success: true as const };
+}
+
+export async function getVendorVerificationReplacementQueueAction() {
+    await requireAdmin();
+    const requests = await prisma.vendorRequest.findMany({
+        where: {
+            status: 'approved',
+            OR: [
+                { verificationReplacementStatus: 'submitted' },
+                { verificationReplacementPath: { not: '' } },
+            ],
+        },
+        orderBy: { verificationReplacementSubmittedAt: 'asc' },
+        select: {
+            requestId: true,
+            vendorId: true,
+            businessName: true,
+            email: true,
+            verificationDocType: true,
+            verificationReplacementStatus: true,
+            verificationReplacementReason: true,
+            verificationReplacementPath: true,
+            verificationReplacementDocType: true,
+            verificationReplacementRequestedAt: true,
+            verificationReplacementRequestedBy: true,
+            verificationReplacementSubmittedAt: true,
+            verificationReplacementReviewedAt: true,
+            verificationReplacementAdminNote: true,
+        },
+    });
+    return Promise.all(requests.map(async request => ({
+        requestId: request.requestId,
+        vendorId: request.vendorId || '',
+        businessName: request.businessName,
+        email: request.email,
+        currentDocumentType: request.verificationDocType,
+        status: request.verificationReplacementStatus,
+        reason: request.verificationReplacementReason,
+        documentType: request.verificationReplacementDocType,
+        requestedAt: request.verificationReplacementRequestedAt,
+        requestedBy: request.verificationReplacementRequestedBy,
+        submittedAt: request.verificationReplacementSubmittedAt,
+        adminNote: request.verificationReplacementAdminNote,
+        documentUrl: request.verificationReplacementStatus === 'submitted' && request.verificationReplacementPath
+            ? await createVendorVerificationSignedUrl(request.verificationReplacementPath)
+            : '',
+    })));
+}
+
+export async function approveVendorVerificationReplacementAction(requestId: string) {
+    await requireAdmin();
+    const id = String(requestId || '').trim();
+    const request = id ? await prisma.vendorRequest.findUnique({
+        where: { requestId: id },
+        select: {
+            requestId: true,
+            status: true,
+            verificationDocPath: true,
+            verificationDocType: true,
+            verificationReplacementStatus: true,
+            verificationReplacementReason: true,
+            verificationReplacementPath: true,
+            verificationReplacementDocType: true,
+            verificationReplacementRequestedAt: true,
+            verificationReplacementRequestedBy: true,
+            verificationReplacementSubmittedAt: true,
+            verificationReplacementReviewedAt: true,
+            verificationReplacementAdminNote: true,
+        },
+    }) : null;
+    if (!request || request.status !== 'approved') return { success: false as const, error: 'Approved vendor application not found.' };
+
+    const now = new Date().toISOString();
+    const transition = approveVendorVerificationReplacement(request, now);
+    if (!transition.success) return transition;
+    const previousPath = request.verificationDocPath;
+    const updated = await prisma.vendorRequest.updateMany({
+        where: {
+            requestId: id,
+            status: 'approved',
+            verificationReplacementStatus: 'submitted',
+            verificationReplacementPath: request.verificationReplacementPath,
+        },
+        data: transition.update,
+    });
+    if (updated.count !== 1) return { success: false as const, error: 'This replacement was already reviewed. Refresh the queue.' };
+
+    let warning: string | undefined;
+    if (previousPath) {
+        try {
+            await deleteVendorVerificationFile(previousPath);
+            await prisma.vendorRequest.updateMany({
+                where: {
+                    requestId: id,
+                    status: 'approved',
+                    verificationReplacementStatus: 'approved',
+                    verificationReplacementPath: previousPath,
+                },
+                data: { verificationReplacementPath: '' },
+            });
+        } catch (error) {
+            console.error('The replacement was approved, but the previous private document could not be removed:', error);
+            warning = 'The new document is active, but the previous private file still needs cleanup. Retry from the replacement queue.';
+        }
+    }
+
+    revalidatePath('/admin');
+    revalidatePath('/vendor/dashboard');
+    return { success: true as const, warning };
+}
+
+export async function requestAnotherVendorVerificationUploadAction(requestId: string, reason: string) {
+    await requireAdmin();
+    const id = String(requestId || '').trim();
+    const note = String(reason || '').trim();
+    if (note.length < 3 || note.length > 1000) return { success: false as const, error: 'Provide a reason between 3 and 1,000 characters.' };
+
+    const request = id ? await prisma.vendorRequest.findUnique({
+        where: { requestId: id },
+        select: {
+            requestId: true,
+            status: true,
+            verificationDocPath: true,
+            verificationDocType: true,
+            verificationReplacementStatus: true,
+            verificationReplacementReason: true,
+            verificationReplacementPath: true,
+            verificationReplacementDocType: true,
+            verificationReplacementRequestedAt: true,
+            verificationReplacementRequestedBy: true,
+            verificationReplacementSubmittedAt: true,
+            verificationReplacementReviewedAt: true,
+            verificationReplacementAdminNote: true,
+        },
+    }) : null;
+    if (!request || request.status !== 'approved') return { success: false as const, error: 'Approved vendor application not found.' };
+
+    const now = new Date().toISOString();
+    const transition = requestAnotherVendorVerificationUpload(request, note, now);
+    if (!transition.success) return transition;
+    const submittedPath = request.verificationReplacementPath;
+    const updated = await prisma.vendorRequest.updateMany({
+        where: {
+            requestId: id,
+            status: 'approved',
+            verificationReplacementStatus: 'submitted',
+            verificationReplacementPath: submittedPath,
+        },
+        data: transition.update,
+    });
+    if (updated.count !== 1) return { success: false as const, error: 'This replacement was already reviewed. Refresh the queue.' };
+
+    let warning: string | undefined;
+    try {
+        await deleteVendorVerificationFile(submittedPath);
+        await prisma.vendorRequest.updateMany({
+            where: {
+                requestId: id,
+                status: 'approved',
+                verificationReplacementStatus: 'required',
+                verificationReplacementPath: submittedPath,
+            },
+            data: { verificationReplacementPath: '' },
+        });
+    } catch (error) {
+        console.error('Could not remove a returned vendor verification document:', error);
+        warning = 'The vendor can retry, but the previous private upload still needs cleanup.';
+    }
+
+    revalidatePath('/admin');
+    revalidatePath('/vendor/dashboard');
+    return { success: true as const, warning };
+}
+
+export async function cleanupVendorVerificationReplacementAction(requestId: string) {
+    await requireAdmin();
+    const id = String(requestId || '').trim();
+    const request = id ? await prisma.vendorRequest.findUnique({
+        where: { requestId: id },
+        select: { status: true, verificationReplacementStatus: true, verificationReplacementPath: true },
+    }) : null;
+    if (!request || request.status !== 'approved') return { success: false as const, error: 'Approved vendor application not found.' };
+    if (!request.verificationReplacementPath) return { success: true as const };
+    if (request.verificationReplacementStatus === 'submitted') {
+        return { success: false as const, error: 'A submitted replacement must be reviewed before its private file can be removed.' };
+    }
+
+    await deleteVendorVerificationFile(request.verificationReplacementPath);
+    await prisma.vendorRequest.updateMany({
+        where: {
+            requestId: id,
+            status: 'approved',
+            verificationReplacementPath: request.verificationReplacementPath,
+        },
+        data: { verificationReplacementPath: '', verificationReplacementDocType: '' },
+    });
+    revalidatePath('/admin');
+    return { success: true as const };
+}
+
 export async function extendVendorAccessAction(vendorId: string, daysInput: number) {
     await requireAdmin();
     const days = Number(daysInput);
@@ -1997,7 +2293,7 @@ export async function deleteVendorAction(vendorId: string) {
     }
     const [products, applications, accessRequests, upgradeRequests] = await Promise.all([
         prisma.product.findMany({ where: { vendorId: id }, select: { id: true, images: true } }),
-        prisma.vendorRequest.findMany({ where: { OR: [{ vendorId: id }, ...(normalizedVendorEmail ? [{ email: { equals: normalizedVendorEmail, mode: 'insensitive' as const } }] : []), ...(authUserId ? [{ supabaseUid: authUserId }] : [])] }, select: { logo: true, verificationDocPath: true, paymentReceiptPath: true } }),
+        prisma.vendorRequest.findMany({ where: { OR: [{ vendorId: id }, ...(normalizedVendorEmail ? [{ email: { equals: normalizedVendorEmail, mode: 'insensitive' as const } }] : []), ...(authUserId ? [{ supabaseUid: authUserId }] : [])] }, select: { logo: true, verificationDocPath: true, verificationReplacementPath: true, paymentReceiptPath: true } }),
         prisma.vendorProductRequest.findMany({ where: { vendorId: id }, select: { productImage: true } }),
         prisma.vendorUpgradeRequest.findMany({ where: { vendorId: id }, select: { receiptUrl: true } }),
     ]);
@@ -2033,6 +2329,7 @@ export async function deleteVendorAction(vendorId: string) {
         ...applications.flatMap(application => [
             ...(application.logo ? [deleteStoreAssetIfUnused(application.logo)] : []),
             ...(application.verificationDocPath ? [deleteVendorVerificationFile(application.verificationDocPath)] : []),
+            ...(application.verificationReplacementPath ? [deleteVendorVerificationFile(application.verificationReplacementPath)] : []),
             ...(application.paymentReceiptPath ? [deleteVendorVerificationFile(application.paymentReceiptPath)] : []),
         ]),
         ...accessRequests.flatMap(request => { const path = request.productImage ? getStoreAssetPathFromUrl(request.productImage) : undefined; return path ? [deleteStoreAssetIfUnused(path)] : []; }),
@@ -2313,10 +2610,13 @@ export async function getVendorRequestsAction() {
     await requireAdmin();
     const requests = await readJson<any[]>('vendor_requests.json', []);
     return Promise.all(requests.map(async request => {
-        const { verification_doc_path, payment_receipt_path, ...safeRequest } = request;
+        const safeRequest = { ...request };
+        delete safeRequest.verification_doc_path;
+        delete safeRequest.verification_replacement_path;
+        delete safeRequest.payment_receipt_path;
         const [verification_document_url, payment_receipt_url] = await Promise.all([
-            verification_doc_path ? createVendorVerificationSignedUrl(String(verification_doc_path)).catch(() => '') : Promise.resolve(''),
-            payment_receipt_path ? createVendorVerificationSignedUrl(String(payment_receipt_path)).catch(() => '') : Promise.resolve(''),
+            request.verification_doc_path ? createVendorVerificationSignedUrl(String(request.verification_doc_path)).catch(() => '') : Promise.resolve(''),
+            request.payment_receipt_path ? createVendorVerificationSignedUrl(String(request.payment_receipt_path)).catch(() => '') : Promise.resolve(''),
         ]);
         return { ...safeRequest, verification_document_url, payment_receipt_url };
     }));

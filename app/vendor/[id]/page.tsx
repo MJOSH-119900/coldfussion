@@ -5,6 +5,7 @@ import ProductCard from '../../(public)/components/ProductCard';
 import { getBrandSettings } from '../../../lib/branding';
 import { isVendorSubscriptionActive } from '../../../lib/vendor-onboarding';
 import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
+import { ADMIN_STORE_VENDOR_ID } from '../../../lib/latest-products';
 
 export default async function VendorStorefront({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
@@ -13,7 +14,11 @@ export default async function VendorStorefront({ params }: { params: Promise<{ i
         readJson<Product[]>('products.json', []),
         getBrandSettings(),
     ]);
-    const vendor = vendors.find(item => item.vendor_id === id && isVendorSubscriptionActive(item));
+    // Admin-created products use the reserved `admin` seller ID and do not
+    // have a corresponding vendor account in vendors.json.
+    const vendor = id === ADMIN_STORE_VENDOR_ID
+        ? { business_name: `${brand.companyName} seller`, business_description: '' }
+        : vendors.find(item => item.vendor_id === id && isVendorSubscriptionActive(item));
     if (!vendor) notFound();
     const own = products.filter(product => product.vendor_id === id && (product.available_quantity ?? 0) > 0);
 

@@ -73,8 +73,13 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     const initialRequest = vendorProductAccess?.approved_requests.find(request => request.request_id === permissionId);
     const [title, setTitle] = useState(editProduct?.title || initialRequest?.product_name || '');
     const [description, setDescription] = useState(editProduct?.description || initialRequest?.product_description || '');
-    const selectedListingMode = isAdmin ? 'both' : vendorProductAccess?.listing_mode || 'both';
-    const [isCustom, setIsCustom] = useState(editProduct ? Boolean(editProduct.is_custom) : selectedListingMode === 'custom');
+    const selectedListingMode = isAdmin ? 'both' : vendorProductAccess?.listing_mode || 'standard';
+    const [isCustom, setIsCustom] = useState(
+        editProduct && (isAdmin || selectedListingMode === 'both')
+            ? Boolean(editProduct.is_custom)
+            : selectedListingMode === 'custom',
+    );
+    const listingModeWillChangeOnSave = Boolean(editProduct && !isAdmin && selectedListingMode !== 'both' && Boolean(editProduct.is_custom) !== isCustom);
     const { notify } = useToast();
     useEffect(() => { void getUploadLimitsAction().then(setUploadLimits).catch(() => undefined); }, []);
     const planEnabled = Boolean(vendorProductAccess?.plan_enabled);
@@ -224,8 +229,9 @@ export default function ProductForm({ currentVendorId, editProduct, products, on
     <div className="min-w-0 space-y-5">
     <div><h2 className="text-xl font-bold text-slate-800">{editProduct ? 'Edit product' : 'Add a product'}</h2><p className="mt-1 text-xs text-slate-500">Manage pricing, availability, gallery placement and storefront announcements.</p></div>
     <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-4">
-      {selectedListingMode === 'both' || isAdmin ? <label className="flex cursor-pointer items-start gap-3 text-sm font-bold text-slate-800"><input type="checkbox" name="is_custom" value="true" checked={isCustom} onChange={event => setIsCustom(event.target.checked)} className="mt-0.5 h-4 w-4 accent-violet-700"/><span>List as a Custom made-to-order item</span></label> : <><input type="hidden" name="is_custom" value={selectedListingMode === 'custom' ? 'true' : 'false'}/><p className="text-sm font-bold text-slate-800">{selectedListingMode === 'custom' ? 'Custom made-to-order listing' : 'Ready-to-buy product listing'}</p></>}
-      <p className="mt-2 pl-7 text-xs leading-5 text-slate-600">Use custom listings for design examples or handmade work that is not in stock. Shoppers contact you to agree on details; custom listings have no price, stock count, cart button, or checkout.</p>
+      {selectedListingMode === 'both' || isAdmin ? <label className="flex cursor-pointer items-start gap-3 text-sm font-bold text-slate-800"><input type="checkbox" name="is_custom" value="true" checked={isCustom} onChange={event => setIsCustom(event.target.checked)} className="mt-0.5 h-4 w-4 accent-violet-700"/><span>{isCustom ? 'Custom ideas and made-to-order product' : 'Ready-to-buy product'}</span></label> : <><input type="hidden" name="is_custom" value={selectedListingMode === 'custom' ? 'true' : 'false'}/><p className="text-sm font-bold text-slate-800">{selectedListingMode === 'custom' ? 'Custom ideas and made-to-order listing' : 'Ready-to-buy product listing'}</p></>}
+      <p className="mt-2 pl-7 text-xs leading-5 text-slate-600">{selectedListingMode === 'both' || isAdmin ? 'Switch this option when editing to change the listing between ready-to-buy and custom made-to-order. Both choices are available because this account has both listing types enabled.' : 'This account is enabled for one listing type. Request the “Unlock both listing types” add-on to choose between ready-to-buy and custom made-to-order products.'} Custom listings are for design examples or handmade work that is not in stock; shoppers contact you to agree on details, with no price, stock count, cart button, or checkout.</p>
+      {listingModeWillChangeOnSave && <p role="status" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs leading-5 text-amber-950">This product is currently {editProduct?.is_custom ? 'custom made-to-order' : 'ready-to-buy'}, but your account is enabled for {isCustom ? 'custom made-to-order' : 'ready-to-buy'} listings. Saving will change it to the permitted type. Enter a selling price and available quantity before saving if switching to ready-to-buy.</p>}
     </div>
     {!editProduct && vendorProductAccess && !planEnabled && <div className="rounded-xl border border-violet-200 bg-violet-50 p-4">
       <label className="mb-1 block text-sm font-bold text-slate-800">Upload permission</label>

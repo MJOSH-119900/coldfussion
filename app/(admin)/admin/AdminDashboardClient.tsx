@@ -42,6 +42,7 @@ import VendorProductRequestsManager from './components/VendorProductRequestsMana
 import VendorUpgradeRequestsManager from './components/VendorUpgradeRequestsManager';
 import CustomOrderAgreementsManager from './components/CustomOrderAgreementsManager';
 import AccountRecoveryManager from './components/AccountRecoveryManager';
+import VendorVerificationReplacementManager, { VendorVerificationReplacementRequestControl } from './components/VendorVerificationReplacementManager';
 import NotificationManager from './components/NotificationManager';
 import AdminSettingsSection from './components/AdminSettingsSection';
 import { getProductSubcategories, isValidProductCategoryPair, normalizeSelectedProductSubcategory, OTHER_SUBCATEGORY_PREFIX, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
@@ -650,6 +651,7 @@ function VendorSection() {
     return <div className="space-y-4">
     {listLoading && <p role="status" className="rounded-xl border border-violet-100 bg-violet-50 p-4 text-sm font-semibold text-violet-800">Loading vendor applications and approved vendors…</p>}
     {!listLoading && listError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p>Could not load vendor lists: {listError}</p><button type="button" onClick={() => { setListLoading(true); void reload().catch(() => undefined); }} className="mt-3 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold">Try again</button></div>}
+    <VendorVerificationReplacementManager />
     <div className="rounded-2xl border border-slate-200 bg-white p-6">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">Vendor applications</h2><p className="mt-1 text-sm text-slate-500">Review the saved application details, then approve or reject each applicant.</p></div><Link href="/vendor/register" className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white">Registration page</Link></div>
       <div className="mt-5 rounded-xl border border-violet-100 bg-violet-50 p-4">
@@ -762,6 +764,7 @@ function VendorSection() {
               </div>
               {expanded && <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-violet-900">Approved category: {vendor.approved_main_category || 'Not set'} / {vendor.approved_subcategory || 'Not set'}</p><button type="button" onClick={async () => { const accepted = await confirm({ title: 'Permanently delete vendor?', message: `Permanently delete ${vendor.business_name}, its products, access requests, application documents, and login account? Historical orders will remain for records.`, confirmText: 'Delete vendor and data', danger: true }); if (!accepted) return; const result = await deleteVendorAction(vendor.vendor_id); if (!result.success) { notify('error', result.error || 'Could not delete vendor.', 'Vendor deletion failed'); return; } notify('success', `${vendor.business_name} and its related data were deleted.`, 'Vendor deleted'); if (result.warning) notify('warning', result.warning, 'Cleanup needs attention'); await reload(); }} className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50">Delete vendor</button></div>
+                <VendorVerificationReplacementRequestControl vendorId={vendor.vendor_id} businessName={vendor.business_name} />
                 {setupRequest && <div className="mt-3 rounded-lg border border-emerald-200 bg-white p-3">
                   <p className="text-sm font-bold text-slate-900">Account setup and password recovery</p>
                   <p className="mt-1 text-xs text-slate-600">Send a fresh email setup link or create a private one-time link for {setupRequest.email}. A new one-time link invalidates the previous one.</p>

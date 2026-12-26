@@ -24,6 +24,7 @@ import { useBranding } from '../../(public)/components/BrandingProvider';
 import AccountPasswordSecurity from '../../components/PasswordSecurity';
 import UpgradeAnnouncement from '../../(public)/components/UpgradeAnnouncement';
 import NotificationBell from '../../(public)/components/NotificationBell';
+import VendorVerificationReplacementPanel from './VendorVerificationReplacementPanel';
 
 const sections = [
   { id: 'Overview', label: 'Overview', icon: FaGaugeHigh },
@@ -332,6 +333,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
           </div>}
 
           <div className="p-4 sm:p-8">
+            <VendorVerificationReplacementPanel />
             {section === 'Overview' && <>
               {subscriptionDates.start && subscriptionDates.expiry && <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-amber-800">{subscriptionDates.plan ? `${subscriptionDates.plan} subscription` : 'Vendor access'}</p><h2 className="mt-1 text-lg font-black text-slate-950">Your access dates</h2><div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-700"><span><strong>Starts:</strong> {new Date(subscriptionDates.start).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium' })}</span><span><strong>Expires:</strong> {new Date(subscriptionDates.expiry).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium' })}</span></div><p className="mt-2 max-w-2xl text-sm leading-5 text-amber-900">Renew before expiry so your adverts stay visible and your store access continues without a gap.</p></div><button type="button" onClick={() => setSection('Product access')} className="rounded-xl border border-amber-300 bg-white px-4 py-2.5 text-sm font-bold text-amber-950">Renew or view plans</button></div>

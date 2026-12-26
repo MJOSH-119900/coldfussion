@@ -139,6 +139,15 @@ model VendorRequest {
   logo                String  @default("")
   verificationDocType String  @default("") @map("verification_doc_type")
   verificationDocPath String  @default("") @map("verification_doc_path")
+  verificationReplacementStatus String @default("none") @map("verification_replacement_status")
+  verificationReplacementReason String @default("") @map("verification_replacement_reason")
+  verificationReplacementPath String @default("") @map("verification_replacement_path")
+  verificationReplacementDocType String @default("") @map("verification_replacement_doc_type")
+  verificationReplacementRequestedAt String? @map("verification_replacement_requested_at")
+  verificationReplacementRequestedBy String @default("") @map("verification_replacement_requested_by")
+  verificationReplacementSubmittedAt String? @map("verification_replacement_submitted_at")
+  verificationReplacementReviewedAt String? @map("verification_replacement_reviewed_at")
+  verificationReplacementAdminNote String @default("") @map("verification_replacement_admin_note")
   paymentReceiptPath  String  @default("") @map("payment_receipt_path")
   paymentRequired     Boolean @default(false) @map("payment_required")
   paymentAmount       Int?    @map("payment_amount")
@@ -158,6 +167,7 @@ model VendorRequest {
 
   @@index([email])
   @@index([status])
+  @@index([verificationReplacementStatus], map: "vendor_requests_verification_replacement_status_idx")
   @@map("vendor_requests")
 }
 
