@@ -33,9 +33,11 @@ export default function AuthEmailConfirmPage({ tokenHash, type, redirectTo }: { 
 
     useEffect(() => {
         const fragment = new URLSearchParams(window.location.hash.slice(1));
-        setLinkTokenHash(current => current || fragment.get('token_hash') || '');
-        setLinkType(current => current || fragment.get('type') || '');
-        setLinkRedirectTo(current => current || fragment.get('redirect_to') || '');
+        queueMicrotask(() => {
+            setLinkTokenHash(current => current || fragment.get('token_hash') || '');
+            setLinkType(current => current || fragment.get('type') || '');
+            setLinkRedirectTo(current => current || fragment.get('redirect_to') || '');
+        });
     }, []);
 
     async function continueToSetup() {

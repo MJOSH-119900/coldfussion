@@ -4,6 +4,7 @@ import { readJson, updateJson } from './json-store';
 import type { Product } from '../app/(public)/components/types/store';
 
 export type SponsoredEventType = 'sponsored_impression' | 'sponsored_click';
+type AnalyticsEvent = { event_id: string; type: string; product_id: string; vendor_id: string; visitor_id: string; timestamp: string };
 
 export async function recordSponsoredEvent(input: {
     type: SponsoredEventType;
@@ -28,7 +29,7 @@ export async function recordSponsoredEvent(input: {
         .slice(0, 40);
     const timestamp = new Date().toISOString();
     let duplicate = false;
-    await updateJson<any[]>('analytics.json', events => {
+    await updateJson<AnalyticsEvent[]>('analytics.json', events => {
         if (events.some(event => event.type === input.type && event.product_id === productId && event.visitor_id === campaignVisitorId)) {
             duplicate = true;
             return events;

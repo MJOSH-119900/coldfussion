@@ -19,6 +19,9 @@ export default function ProductCard({ product, compact = false }: {
     const displayedPrice = startingVariant?.price ?? product.price;
     const displayedCompare = startingVariant?.compare_at_price ?? product.compare_at_price;
     const discounted = typeof displayedCompare === 'number' && displayedCompare > displayedPrice;
+    // The badge must reflect the live expiry even when the product list has not refreshed.
+    // eslint-disable-next-line react-hooks/purity
+    const isFeaturedNow = Boolean(product.is_featured && product.featured_until && Date.parse(product.featured_until) > Date.now());
     return (<article className={`group min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:shadow-xl ${compact ? 'w-52 shrink-0' : ''}`}>
       <div className="relative">
         <Link href={`/product/${product.id}`} className="block">
@@ -28,7 +31,7 @@ export default function ProductCard({ product, compact = false }: {
         </Link>
         <div className="absolute left-3 top-3 flex flex-wrap gap-1">
           {product.is_custom && <span className="rounded-full bg-violet-700 px-2.5 py-1 text-[10px] font-black uppercase text-white">Custom</span>}
-          {product.is_featured && product.featured_until && Date.parse(product.featured_until) > Date.now() && <span className="rounded-full bg-amber-500 px-2.5 py-1 text-[10px] font-bold uppercase text-white">Featured</span>}
+          {isFeaturedNow && <span className="rounded-full bg-amber-500 px-2.5 py-1 text-[10px] font-bold uppercase text-white">Featured</span>}
           {product.giveaway && <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-bold uppercase text-white">Giveaway</span>}
           {discounted && <span className="rounded-full bg-red-600 px-2.5 py-1 text-[10px] font-bold uppercase text-white">Slash price</span>}
         </div>

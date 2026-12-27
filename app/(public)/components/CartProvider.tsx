@@ -46,9 +46,11 @@ export function CartProvider({ children }: {
     // Without this guard, the initial empty [] state can overwrite persisted
     // cart/wishlist data during the first render after a refresh.
     useEffect(() => {
-        setCart(readJSON<CartItem[]>(CART_KEY, []));
-        setWishlist(readJSON<string[]>(WISHLIST_KEY, []));
-        setHydrated(true);
+        queueMicrotask(() => {
+            setCart(readJSON<CartItem[]>(CART_KEY, []));
+            setWishlist(readJSON<string[]>(WISHLIST_KEY, []));
+            setHydrated(true);
+        });
     }, []);
     useEffect(() => {
         if (!hydrated)

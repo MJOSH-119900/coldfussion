@@ -12,7 +12,7 @@ export default function VendorCustomAgreements() {
   const [error, setError] = useState('');
   const { notify } = useToast();
   const refresh = async () => { try { setAgreements(await getVendorCustomAgreementsAction()); } catch { setError('Could not load your submitted agreement copies.'); } };
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => { queueMicrotask(() => { void refresh(); }); }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = event.currentTarget; setBusy(true); setError('');
     try {

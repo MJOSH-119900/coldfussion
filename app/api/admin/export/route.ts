@@ -2,18 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '../../../../lib/auth';
 import { readJson } from '../../../../lib/json-store';
 import { Product, Order } from '../../../(public)/components/types/store';
-function csv(rows: any[]) { if (!rows.length)
-    return ''; const cols = Array.from(new Set(rows.flatMap(r => Object.keys(r)))); return [cols.join(','), ...rows.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n'); }
+function csv(rows: object[]) { if (!rows.length)
+    return ''; const records = rows.map(row => row as Record<string, unknown>); const cols = Array.from(new Set(records.flatMap(r => Object.keys(r)))); return [cols.join(','), ...records.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n'); }
 export async function GET(req: NextRequest) { try {
     await requireAdmin();
     const type = req.nextUrl.searchParams.get('type') || 'orders';
-    let rows: any[] = [];
+    let rows: object[] = [];
     if (type === 'products')
         rows = await readJson<Product[]>('products.json', []);
     else if (type === 'vendors')
-        rows = await readJson<any[]>('vendors.json', []);
+        rows = await readJson<Array<Record<string, unknown>>>('vendors.json', []);
     else if (type === 'analytics')
-        rows = await readJson<any[]>('analytics.json', []);
+        rows = await readJson<Array<Record<string, unknown>>>('analytics.json', []);
     else {
         const orders = await readJson<Order[]>('orders.json', []);
         rows = type === 'sales' ? orders.filter(o => o.status === 'Sold') : orders;

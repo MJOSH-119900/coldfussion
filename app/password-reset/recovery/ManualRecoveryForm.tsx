@@ -16,7 +16,7 @@ export default function ManualRecoveryForm() {
 
     useEffect(() => {
         const recoveryToken = new URLSearchParams(window.location.hash.slice(1)).get('recovery_token') || '';
-        setToken(recoveryToken);
+        queueMicrotask(() => setToken(recoveryToken));
         window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
     }, []);
 

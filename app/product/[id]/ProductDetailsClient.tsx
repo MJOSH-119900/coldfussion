@@ -47,10 +47,12 @@ export default function ProductDetailsClient({ product, related, feedback, autoP
             id = `visitor-${crypto.randomUUID()}`;
             localStorage.setItem('fussion_visitor_id', id);
         }
-        setVisitorId(id);
+        queueMicrotask(() => {
+            setVisitorId(id);
+            setLiked(Boolean(localStorage.getItem(`fussion_like_${product.id}`)));
+            setLikesCount(product.likes_count || 0);
+        });
         void recordEngagement('view', product.id, id);
-        setLiked(Boolean(localStorage.getItem(`fussion_like_${product.id}`)));
-        setLikesCount(product.likes_count || 0);
     }, [product.id]);
     const toggleLike = async () => {
         if (!visitorId)

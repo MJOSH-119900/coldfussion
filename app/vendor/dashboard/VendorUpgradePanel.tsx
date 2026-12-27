@@ -6,7 +6,7 @@ import type { Product } from '../../(public)/components/types/store';
 import { getProductSubcategories, PRODUCT_MAIN_CATEGORIES } from '../../../lib/product-categories';
 
 type UpgradeData = Awaited<ReturnType<typeof getVendorUpgradeRequestsAction>>;
-type UpgradeKey = `plan:${string}` | 'extra_category' | 'extra_slots' | 'extra_image_views' | 'featured_boost' | 'both_listing_modes';
+type UpgradeKey = `plan:${string}` | 'extra_category' | 'extra_slots' | 'extra_image_views' | 'featured_boost';
 type CategoryRequestDetail = { subcategory: string };
 
 const addonDescriptions: Record<string, string> = {
@@ -14,7 +14,6 @@ const addonDescriptions: Record<string, string> = {
   extra_slots: 'Add five permanent product slots to one category already unlocked for your store. Unused slots stay with that category.',
   extra_image_views: 'Permanently raises the total photo limit on each product by the package quantity. The main photo counts toward the limit; for example, a 3-photo limit can become 4 total photos.',
   featured_boost: 'Promote one existing product in the rotating sponsored product banner on the storefront. The promotion starts after approval and lasts for the duration shown.',
-  both_listing_modes: 'Unlock both ready-to-buy and custom made-to-order product forms. Your chosen mode stays active after admin payment approval.',
 };
 
 export default function VendorUpgradePanel({ products, renewalOnly = false }: { products: Product[]; renewalOnly?: boolean }) {

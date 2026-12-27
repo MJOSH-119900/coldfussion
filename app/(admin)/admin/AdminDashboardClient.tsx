@@ -81,7 +81,7 @@ const PAGE_SIZE = 8;
 export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) {
     const [allProducts, setAllProducts] = useState<Product[]>([]);
     const [latestCheckNow, setLatestCheckNow] = useState(() => Date.now());
-    const [marketplace, setMarketplace] = useState<any>(null);
+    const [marketplace, setMarketplace] = useState<Awaited<ReturnType<typeof getMarketplaceStatsAction>> | null>(null);
     const [musicTracks, setMusicTracks] = useState<Awaited<ReturnType<typeof getMusicTracksAction>>>([]);
     const [bannerSettings, setBannerSettings] = useState<BannerSettings>({ slides: [], intervalValue: 5, intervalUnit: 'seconds', featuredProductIds: [] });
     const [ownerAbout, setOwnerAbout] = useState<OwnerAbout>();
@@ -122,9 +122,9 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
         try {
             const savedSection = window.sessionStorage.getItem('admin-dashboard-section');
             const availableSections = navGroups.flatMap(group => group.items).filter(item => item !== 'Sub-admins' || isSuperAdmin);
-            if (savedSection && availableSections.includes(savedSection)) setSection(savedSection);
+            if (savedSection && availableSections.includes(savedSection)) queueMicrotask(() => setSection(savedSection));
         } catch { /* Keep the default section when browser storage is unavailable. */ }
-        setSectionRestored(true);
+        queueMicrotask(() => setSectionRestored(true));
     }, [isSuperAdmin]);
     useEffect(() => {
         if (sectionRestored) {
@@ -138,7 +138,7 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
         catch (error) { const message = error instanceof Error ? error.message : 'Could not load sub-admins.'; setSubAdminsLoadError(message); throw error; }
         finally { setSubAdminsLoading(false); }
     }, []);
-    useEffect(() => { if (isSuperAdmin) void reloadSubAdmins().catch(() => undefined); else setSubAdminsLoading(false); }, [isSuperAdmin, reloadSubAdmins]);
+    useEffect(() => { queueMicrotask(() => { if (isSuperAdmin) void reloadSubAdmins().catch(() => undefined); else setSubAdminsLoading(false); }); }, [isSuperAdmin, reloadSubAdmins]);
     const knownReceiptConfirmations = useRef<Set<string> | null>(null);
     const reloadDashboardData = useCallback(async () => {
         setProductsLoading(true);
@@ -163,7 +163,7 @@ export default function DashboardPortal({ isSuperAdmin = false }: { isSuperAdmin
             setProductsLoading(false);
         }
     }, [notify]);
-    useEffect(() => { void reloadDashboardData(); }, [reloadDashboardData]);
+    useEffect(() => { queueMicrotask(() => { void reloadDashboardData(); }); }, [reloadDashboardData]);
     useEffect(() => {
         let active = true;
         const refreshInboxCount = () => {
@@ -491,7 +491,7 @@ function VendorSection() {
         }
     }, []);
     useEffect(() => {
-        void reload().catch(error => console.error('Could not load vendor applications:', error));
+        queueMicrotask(() => { void reload().catch(error => console.error('Could not load vendor applications:', error)); });
         const interval = window.setInterval(() => {
             void reload().catch(error => console.error('Could not refresh vendor applications:', error));
         }, 15000);

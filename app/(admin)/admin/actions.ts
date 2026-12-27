@@ -4,7 +4,7 @@ import { createHash, randomBytes, randomUUID } from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { getSession, requireAdmin, requireSuperAdmin, requireVendor } from '../../../lib/auth';
 import { nextId, readJson, updateJson, updateProductsAtomically, writeJson } from '../../../lib/json-store';
-import { Product, VendorAdminOverview, VendorProductAccess, VendorProductRequest, VendorProductRequestStatus } from '../../(public)/components/types/store';
+import { Order, Product, VendorAdminOverview, VendorProductAccess, VendorProductRequest, VendorProductRequestStatus } from '../../(public)/components/types/store';
 import { deleteMusicTrack, getMusicTracks, getMusicSettings, saveMusicTrack, setMusicEnabled } from '../../../lib/music';
 import { getBannerSettings, removeBanner, saveBanner, saveBannerInterval, saveFeaturedProductOrder } from '../../../lib/banners';
 import type { BannerIntervalUnit, BannerSettings } from '../../(public)/components/types/store';
@@ -32,7 +32,6 @@ import { isNotificationActive, type NotificationAudience, type StoreNotification
 import type { SupportSettings } from '../../../lib/support-types';
 import { normalizeLatestProducts } from '../../../lib/latest-products';
 import { normalizeWhatsAppNumber } from '../../../lib/whatsapp-number';
-import { canSaveVendorProductListingType } from '../../../lib/vendor-listing-mode';
 import {
     approveVendorVerificationReplacement,
     requestAnotherVendorVerificationUpload,
@@ -89,7 +88,7 @@ export async function saveVendorPricingAction(input: unknown) {
 
 export async function saveVendorFeatureAvailabilityAction(vendorId: string, itemKey: string, enabled: boolean) {
     await requireAdmin();
-    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost', 'both_listing_modes'].includes(itemKey);
+    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(itemKey);
     if (!keyAllowed || !await prisma.vendor.findUnique({ where: { vendorId }, select: { vendorId: true } })) return { success: false as const, error: 'Choose a valid vendor and pricing item.' };
     await updateJson<Record<string, unknown>>('site_settings.json', current => {
         const pricing = normalizeVendorPricing(current.vendor_pricing);
@@ -105,7 +104,7 @@ export async function saveVendorFeatureAvailabilityAction(vendorId: string, item
 
 export async function saveVendorPriceOverrideAction(vendorId: string, priceKey: string, priceInput: number | null) {
     await requireAdmin();
-    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost', 'both_listing_modes'].includes(priceKey);
+    const keyAllowed = ['plan_daily', 'plan_weekly', 'plan_monthly', 'plan_annually', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(priceKey);
     const price = priceInput == null ? null : Number(priceInput);
     if (!vendorId.trim() || !keyAllowed || (price !== null && (!Number.isInteger(price) || price < 0 || price > 100000000)))
         return { success: false as const, error: 'Enter a valid vendor price override.' };
@@ -261,9 +260,43 @@ class ProductActionError extends Error {}
 
 type VendorRegistrationRecord = {
     [key: string]: unknown;
+    request_id?: string;
+    vendor_id?: string;
     email?: string;
     status?: string;
+    username?: string;
+    business_name?: string;
+    owner_name?: string;
+    whatsapp_number?: string;
+    business_address?: string;
+    business_category?: string;
+    business_description?: string;
+    logo?: string;
+    product_main_category?: string;
+    product_subcategory?: string;
+    requested_brand?: string;
+    payment_required?: boolean;
+    verification_doc_path?: string;
+    verification_replacement_path?: string;
+    payment_receipt_path?: string;
+    supabase_uid?: string;
+    access_days?: number;
+    access_expires_at?: string;
+    subscription_started_at?: string;
+    subscription_expires_at?: string;
+    subscription_status?: string;
+    subscription_plan?: string;
+    payment_authorized_at?: string;
+    max_products?: number;
+    max_product_images?: number;
+    allowed_categories?: string[];
+    allowed_brands?: string[];
+    category_brands?: Record<string, string[]>;
+    created_at?: string;
+    updated_at?: string;
 };
+
+type AnalyticsRecord = { type: string; product_id?: string; vendor_id?: string; visitor_id?: string; event_id?: string; timestamp?: string; order_id?: string };
 
 async function findSupabaseUserIdByEmail(email: string) {
     const admin = createSupabaseAdminClient();
@@ -435,15 +468,10 @@ export async function saveProductAction(formData: FormData, vendorId: string, pr
     let preflightPermission: ReturnType<typeof authorizeVendorProductSubmission> | undefined;
     const vendorEntitlements = owner !== 'admin' ? await prisma.vendor.findUnique({
         where: { vendorId: owner },
-        select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStatus: true, subscriptionStartedAt: true, subscriptionExpiresAt: true, listingMode: true },
+        select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionStatus: true, subscriptionStartedAt: true, subscriptionExpiresAt: true },
     }) : null;
     if (session.role === 'vendor') {
         if (!vendorEntitlements) return { success: false, error: 'Your vendor listing permissions could not be verified. Contact an administrator.' };
-        const permittedMode = vendorEntitlements.listingMode;
-        if (permittedMode !== 'standard' && permittedMode !== 'custom' && permittedMode !== 'both')
-            return { success: false, error: 'Your vendor listing permissions are invalid. Contact an administrator.' };
-        if (!canSaveVendorProductListingType(permittedMode, isCustom, existing ? Boolean(existing.is_custom) : undefined))
-            return { success: false, error: `Your vendor account is enabled for ${permittedMode === 'custom' ? 'custom made-to-order' : 'ready-to-buy'} listings. Request the “Unlock both listing types” add-on to switch or use both.` };
         if (vendorEntitlements?.subscriptionStatus && vendorEntitlements.subscriptionStatus !== 'active')
             return { success: false, error: 'Your subscription is not active. Request renewal from the vendor dashboard.' };
         if (vendorEntitlements?.subscriptionExpiresAt && Date.parse(vendorEntitlements.subscriptionExpiresAt) <= Date.now())
@@ -954,7 +982,7 @@ export async function getVendorProductAccessAction(): Promise<VendorProductAcces
             },
             orderBy: { createdAt: 'asc' },
         }),
-        prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionExpiresAt: true, listingMode: true } }),
+        prisma.vendor.findUnique({ where: { vendorId: session.vendorId }, select: { maxProducts: true, maxProductImages: true, allowedCategories: true, allowedBrands: true, categoryBrands: true, subscriptionExpiresAt: true } }),
         prisma.product.findMany({ where: { vendorId: session.vendorId }, select: { category: true } }),
         prisma.vendorUpgradeRequest.findMany({ where: { vendorId: session.vendorId, status: 'approved', requestType: { in: ['extra_category', 'extra_slots'] } }, select: { requestedValue: true } }),
     ]);
@@ -979,7 +1007,7 @@ export async function getVendorProductAccessAction(): Promise<VendorProductAcces
         category_product_limits: categorySlotLimitsFromRequests(categoryCapacityRequests),
         category_product_usage: categoryProducts.reduce((counts, product) => { counts[product.category] = (counts[product.category] || 0) + 1; return counts; }, {} as Record<string, number>),
         subscription_expires_at: entitlements?.subscriptionExpiresAt,
-        listing_mode: entitlements?.listingMode === 'standard' || entitlements?.listingMode === 'custom' || entitlements?.listingMode === 'both' ? entitlements.listingMode : 'standard',
+        listing_mode: 'both',
     };
 }
 
@@ -1033,7 +1061,7 @@ async function requireUpgradeRequestVendor() {
 
 export async function createVendorUpgradeRequestAction(typeInput: string, valueInput = '') {
     const session = await requireUpgradeRequestVendor();
-    if (!['monthly_renewal', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost', 'both_listing_modes'].includes(typeInput)) return { success: false, error: 'Choose a valid upgrade.' };
+    if (!['monthly_renewal', 'extra_category', 'extra_slots', 'extra_image_views', 'featured_boost'].includes(typeInput)) return { success: false, error: 'Choose a valid upgrade.' };
     const type = typeInput as VendorUpgradeType;
     if (session.renewalOnly && type !== 'monthly_renewal') return { success: false, error: 'Your access expired. Request a monthly renewal to restore the vendor workspace.' };
     const pricing = await readVendorPricing();
@@ -1132,7 +1160,7 @@ export async function getVendorUpgradeRequestsAction() {
     const [requests, settings, sponsoredEvents] = await Promise.all([
         prisma.vendorUpgradeRequest.findMany({ where: { vendorId: session.vendorId }, orderBy: { createdAt: 'desc' } }),
         readJson<Record<string, unknown>>('site_settings.json', {}),
-        readJson<any[]>('analytics.json', []),
+        readJson<AnalyticsRecord[]>('analytics.json', []),
     ]);
     const billing = normalizeVendorOnboardingSettings(settings.vendor_application);
     const [vendor, policy, products, pricing] = await Promise.all([
@@ -1538,7 +1566,7 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
     const normalizedId = requestId.trim().toUpperCase().replace('-', '');
     if (!/^VREQ\d{4,}$/.test(normalizedId))
         return { success: false, error: 'Enter the exact application ID, for example VREQ0001.' };
-    const requests = await readJson<any[]>('vendor_requests.json', []);
+    const requests = await readJson<VendorRegistrationRecord[]>('vendor_requests.json', []);
     const request = requests.find(r => String(r.request_id).toUpperCase().replace('-', '') === normalizedId);
     if (!request)
         return { success: false, error: 'Application ID not found.' };
@@ -1579,7 +1607,7 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
     if (!approvedBrand || approvedBrand.length > 80) return { success: false, error: 'Enter a valid brand name (or use “Unbranded”).' };
     const email = String(request.email).trim().toLowerCase();
     const emailEnabled = await areEmailNotificationsEnabled();
-    const vendors = await readJson<any[]>('vendors.json', []);
+    const vendors = await readJson<VendorRegistrationRecord[]>('vendors.json', []);
     const existingVendor = vendors.find(v => String(v.email || '').trim().toLowerCase() === email);
     const vendorId = existingVendor?.vendor_id || await nextId('VEN', 4, 'vendor');
     let supabaseUid = String(request.supabase_uid || '');
@@ -1642,7 +1670,7 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
     const allowedBrands = [...new Set([...(Array.isArray(existingVendor?.allowed_brands) ? existingVendor.allowed_brands : []), approvedBrand])];
     const categoryBrands = { ...(existingVendor?.category_brands && typeof existingVendor.category_brands === 'object' ? existingVendor.category_brands : {}) } as Record<string, string[]>;
     categoryBrands[mainCategory] = [...new Set([...(Array.isArray(categoryBrands[mainCategory]) ? categoryBrands[mainCategory] : []), approvedBrand])];
-    const vendor = { ...existingVendor, vendor_id: vendorId, username: request.username || '', business_name: request.business_name, owner_name: request.owner_name, email, whatsapp_number: request.whatsapp_number, business_address: request.business_address, business_category: mainCategory, business_description: request.business_description, logo: request.logo || existingVendor?.logo || '', status: 'approved', listing_mode: request.listing_mode === 'custom' ? 'custom' : 'standard', access_days: accessDays, access_expires_at: accessExpiresAt, payment_authorized_at: request.payment_required ? now : undefined, payment_authorized_by: request.payment_required ? adminSession.email : undefined, max_products: existingVendor?.max_products ?? planMatch?.[1].max_products ?? 5, max_product_images: existingVendor?.max_product_images ?? planMatch?.[1].max_product_images ?? 3, allowed_categories: allowedCategories, allowed_brands: allowedBrands, category_brands: categoryBrands, subscription_status: 'active', subscription_plan: planMatch?.[0], subscription_started_at: accessStartedAt, subscription_expires_at: accessExpiresAt, created_at: existingVendor?.created_at || now, updated_at: now };
+    const vendor = { ...existingVendor, vendor_id: vendorId, username: request.username || '', business_name: request.business_name, owner_name: request.owner_name, email, whatsapp_number: request.whatsapp_number, business_address: request.business_address, business_category: mainCategory, business_description: request.business_description, logo: request.logo || existingVendor?.logo || '', status: 'approved', listing_mode: 'both', access_days: accessDays, access_expires_at: accessExpiresAt, payment_authorized_at: request.payment_required ? now : undefined, payment_authorized_by: request.payment_required ? adminSession.email : undefined, max_products: existingVendor?.max_products ?? planMatch?.[1].max_products ?? 5, max_product_images: existingVendor?.max_product_images ?? planMatch?.[1].max_product_images ?? 3, allowed_categories: allowedCategories, allowed_brands: allowedBrands, category_brands: categoryBrands, subscription_status: 'active', subscription_plan: planMatch?.[0], subscription_started_at: accessStartedAt, subscription_expires_at: accessExpiresAt, created_at: existingVendor?.created_at || now, updated_at: now };
     try {
         await prisma.$transaction(async tx => {
             const claimedRequest = await tx.vendorRequest.updateMany({
@@ -1666,13 +1694,13 @@ export async function createVendorFromRequestAction(requestId: string, approvedM
             const vendorData = {
                 vendorId,
                 sortOrder: databaseVendor?.sortOrder ?? vendors.length,
-                businessName: vendor.business_name,
-                ownerName: vendor.owner_name,
+                businessName: String(vendor.business_name || ''),
+                ownerName: String(vendor.owner_name || ''),
                 email: vendor.email,
-                whatsappNumber: vendor.whatsapp_number,
-                businessAddress: vendor.business_address,
+                whatsappNumber: String(vendor.whatsapp_number || ''),
+                businessAddress: String(vendor.business_address || ''),
                 businessCategory: vendor.business_category,
-                businessDescription: vendor.business_description,
+                businessDescription: String(vendor.business_description || ''),
                 logo: vendor.logo,
                 status: vendor.status,
                 username: vendor.username,
@@ -1940,7 +1968,7 @@ export async function rejectVendorRequestAction(requestId: string) {
     const normalizedId = requestId.trim().toUpperCase().replace('-', '');
     if (!/^VREQ\d{4,}$/.test(normalizedId))
         return { success: false, error: 'Enter the exact application ID, for example VREQ0001.' };
-    const request = (await readJson<any[]>('vendor_requests.json', [])).find(r => String(r.request_id).toUpperCase().replace('-', '') === normalizedId);
+    const request = (await readJson<VendorRegistrationRecord[]>('vendor_requests.json', [])).find(r => String(r.request_id).toUpperCase().replace('-', '') === normalizedId);
     if (!request)
         return { success: false, error: 'Application ID not found.' };
     const rejectionId = await nextId('REJ', 4, 'vendorRequestRejection');
@@ -1956,7 +1984,7 @@ export async function rejectVendorRequestAction(requestId: string) {
 export async function updateVendorStatusAction(vendorId: string, status: 'approved' | 'suspended' | 'active') {
     await requireAdmin();
     let found = false;
-    await updateJson<any[]>('vendors.json', vendors => {
+    await updateJson<VendorRegistrationRecord[]>('vendors.json', vendors => {
         found = vendors.some(vendor => vendor.vendor_id === vendorId);
         return vendors.map(vendor => vendor.vendor_id === vendorId ? { ...vendor, status } : vendor);
     }, []);
@@ -2252,8 +2280,8 @@ export async function extendVendorAccessAction(vendorId: string, daysInput: numb
     await requireAdmin();
     const days = Number(daysInput);
     if (!Number.isInteger(days) || days < 1 || days > 3650) return { success: false, error: 'Add between 1 and 3,650 days.' };
-    let updatedVendor: any;
-    await updateJson<any[]>('vendors.json', current => current.map(vendor => {
+    let updatedVendor: VendorRegistrationRecord | undefined;
+    await updateJson<VendorRegistrationRecord[]>('vendors.json', current => current.map(vendor => {
         if (vendor.vendor_id !== vendorId) return vendor;
         const now = Date.now();
         const previousExpiry = Date.parse(String(vendor.access_expires_at || ''));
@@ -2272,7 +2300,7 @@ export async function deleteVendorAction(vendorId: string) {
     await requireAdmin();
     const id = String(vendorId || '').trim();
     if (!id) return { success: false, error: 'Choose a vendor to delete.' };
-    const vendors = await readJson<any[]>('vendors.json', []);
+    const vendors = await readJson<VendorRegistrationRecord[]>('vendors.json', []);
     const vendor = vendors.find(item => item.vendor_id === id);
     if (!vendor) return { success: false, error: 'Vendor not found.' };
 
@@ -2363,7 +2391,7 @@ export async function registerVendorAction(data: FormData) {
     const businessAddress = String(data.get('business_address') || '').trim();
     const businessDescription = String(data.get('business_description') || '').trim();
     const productMainCategory = String(data.get('product_main_category') || '').trim();
-    const listingMode = String(data.get('listing_mode') || '');
+    const listingMode = 'both';
     const requestedBrand = String(data.get('requested_brand') || '').trim().replace(/\s+/g, ' ');
     const productSubcategory = normalizeSelectedProductSubcategory(
         String(data.get('product_subcategory') || ''),
@@ -2381,7 +2409,6 @@ export async function registerVendorAction(data: FormData) {
     if (!/^[a-zA-Z0-9._-]{3,30}$/.test(username))
         return { success: false, field: 'username', error: 'Use 3 to 30 letters, numbers, dots, dashes, or underscores.' };
     if (!businessName) return { success: false, field: 'business_name', error: 'Enter the name customers will see for your business.' };
-    if (listingMode !== 'standard' && listingMode !== 'custom') return { success: false, field: 'listing_mode', error: 'Choose ready-to-buy products or custom made-to-order listings.' };
     if (!ownerName) return { success: false, field: 'owner_name', error: 'Enter the full name of the person responsible for this application.' };
     if (!whatsappNumber) return { success: false, field: 'whatsapp_number', error: 'Enter a valid WhatsApp number with country code (10 to 15 digits).' };
     if (!businessAddress) return { success: false, field: 'business_address', error: 'Enter your city and business location.' };
@@ -2617,9 +2644,9 @@ export async function getVendorProductsAction() {
 }
 export async function getVendorRequestsAction() {
     await requireAdmin();
-    const requests = await readJson<any[]>('vendor_requests.json', []);
+    const requests = await readJson<VendorRegistrationRecord[]>('vendor_requests.json', []);
     return Promise.all(requests.map(async request => {
-        const safeRequest = { ...request };
+        const safeRequest = { ...request, request_id: String(request.request_id || ''), status: String(request.status || 'pending') };
         delete safeRequest.verification_doc_path;
         delete safeRequest.verification_replacement_path;
         delete safeRequest.payment_receipt_path;
@@ -2692,7 +2719,7 @@ export async function getVendorsAction(): Promise<VendorAdminOverview[]> {
         };
     });
 }
-export async function getMarketplaceStatsAction() { await requireAdmin(); const [products, vendors, orders, analytics] = await Promise.all([readJson<Product[]>('products.json', []), readJson<any[]>('vendors.json', []), readJson<any[]>('orders.json', []), readJson<any[]>('analytics.json', [])]); const sold = orders.filter(o => o.status === 'Sold'); return { vendors: vendors.length, activeVendors: vendors.filter(v => v.status === 'approved' || v.status === 'active').length, pendingVendors: (await readJson<any[]>('vendor_requests.json', [])).filter(v => v.status === 'pending').length, products: products.length, orders: orders.length, pendingOrders: orders.filter(o => ['Pending', 'Acknowledged', 'Processing', 'Completing'].includes(o.status)).length, completedSales: sold.length, revenue: sold.reduce((s, o) => s + o.total, 0), views: analytics.filter(a => a.type === 'view').length }; }
+export async function getMarketplaceStatsAction() { await requireAdmin(); const [products, vendors, orders, analytics] = await Promise.all([readJson<Product[]>('products.json', []), readJson<VendorRegistrationRecord[]>('vendors.json', []), readJson<Order[]>('orders.json', []), readJson<AnalyticsRecord[]>('analytics.json', [])]); const sold = orders.filter(o => o.status === 'Sold'); return { vendors: vendors.length, activeVendors: vendors.filter(v => v.status === 'approved' || v.status === 'active').length, pendingVendors: (await readJson<VendorRegistrationRecord[]>('vendor_requests.json', [])).filter(v => v.status === 'pending').length, products: products.length, orders: orders.length, pendingOrders: orders.filter(o => ['Pending', 'Acknowledged', 'Processing', 'Completing'].includes(o.status)).length, completedSales: sold.length, revenue: sold.reduce((s, o) => s + o.total, 0), views: analytics.filter(a => a.type === 'view').length }; }
 
 export async function getAdminStorageUsageAction() {
     await requireAdmin();

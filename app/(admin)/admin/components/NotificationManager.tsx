@@ -24,7 +24,7 @@ export default function NotificationManager() {
         catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load notifications.'); }
         finally { setLoading(false); }
     }, []);
-    useEffect(() => { void reload(); }, [reload]);
+    useEffect(() => { queueMicrotask(() => { void reload(); }); }, [reload]);
 
     const publish = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();

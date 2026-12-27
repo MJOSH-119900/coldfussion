@@ -287,15 +287,6 @@ export default function VendorRegister() {
                   <span className="mt-1.5 block text-xs font-normal text-slate-500">A clear description helps us understand your products and business.</span>
                   {fieldErrorText('business_description')}
                 </label>
-                <fieldset className="mt-5 rounded-2xl border border-violet-100 bg-violet-50/60 p-4 sm:p-5">
-                  <legend className="px-1 text-sm font-black text-slate-900">Choose your listing type <span className="text-red-600">*</span></legend>
-                  <p className="text-xs leading-5 text-slate-600">Your dashboard will show the matching product form. You can request an upgrade later to unlock both types.</p>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <label className="flex cursor-pointer gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm"><input required type="radio" name="listing_mode" value="standard" defaultChecked className="mt-1 accent-violet-700"/><span><b>Ready-to-buy products</b><span className="mt-1 block text-xs leading-5 text-slate-600">Set a price and available stock for items buyers can order.</span></span></label>
-                    <label className="flex cursor-pointer gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm"><input required type="radio" name="listing_mode" value="custom" className="mt-1 accent-violet-700"/><span><b>Custom ideas and made-to-order</b><span className="mt-1 block text-xs leading-5 text-slate-600">Showcase designs buyers can discuss with you before any payment.</span></span></label>
-                  </div>
-                </fieldset>
-                {fieldErrorText('listing_mode')}
                 <div className="mt-5 rounded-2xl border border-violet-100 bg-violet-50/60 p-4 sm:p-5">
                   <h3 className="text-sm font-black text-slate-900">Your first product category</h3>
                   <p className="mt-1 text-xs leading-5 text-slate-600">The base plan includes one category, one brand in that category, and five product slots. You can request additional access later.</p>

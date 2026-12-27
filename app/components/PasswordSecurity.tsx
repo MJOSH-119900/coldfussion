@@ -114,7 +114,7 @@ export function PasswordResetRequestForm({ role }: { role: 'admin' | 'vendor' })
       backHref={isAdmin ? '/admin/login' : '/vendor/login'}
       backLabel="Back to sign in"
     >
-      {emailEnabled === false ? <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">Email is currently disabled. Contact the store administrator to verify your identity and issue a private, one-time recovery link. Vendor recovery is sent to the WhatsApp number on the vendor account; administrator accounts require a super admin.</div> : <form onSubmit={submit}>
+      {emailEnabled === false ? <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950"><p>Email password resets are unavailable right now. The store administrator can verify your identity and issue a private, one-time recovery link. Vendor recovery can be shared through the WhatsApp number on the vendor account; administrator accounts require a super admin.</p><Link href="/support" className={`mt-4 inline-flex font-bold underline underline-offset-4 ${isAdmin ? 'text-violet-800' : 'text-emerald-800'}`}>Contact support to recover your account</Link></div> : <form onSubmit={submit}>
         <p className={`text-sm font-bold ${isAdmin ? 'text-violet-700' : 'text-emerald-700'}`}>Account recovery</p>
         <h2 className="mt-2 text-3xl font-black tracking-tight text-slate-950">Reset your password</h2>
         <p className="mt-2 text-sm leading-6 text-slate-500">Enter the recovery email address for your {role} account.</p>

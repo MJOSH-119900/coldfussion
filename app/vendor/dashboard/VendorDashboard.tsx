@@ -49,7 +49,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
   const { brand } = useBranding();
   const [section, setSection] = useState<Section>('Overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<Awaited<ReturnType<typeof getVendorStatsAction>>>({ products: 0, active: 0, inventory: 0, enquiries: 0, pending: 0, confirmed: 0, sold: 0, revenue: 0 });
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [productAccess, setProductAccess] = useState<VendorProductAccess | null>(null);
@@ -78,8 +78,8 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
   useEffect(() => {
     try {
       const key = `vendor-guide-seen:${vendorId}`;
-      if (window.localStorage.getItem(key) !== 'true') setShowVendorGuide(true);
-    } catch { setShowVendorGuide(true); }
+      if (window.localStorage.getItem(key) !== 'true') queueMicrotask(() => setShowVendorGuide(true));
+    } catch { queueMicrotask(() => setShowVendorGuide(true)); }
   }, [vendorId]);
 
   useEffect(() => {
@@ -101,9 +101,9 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
   useEffect(() => {
     try {
       const savedSection = window.sessionStorage.getItem('vendor-dashboard-section') as Section | null;
-      if (savedSection && sections.some(item => item.id === savedSection)) setSection(savedSection);
+      if (savedSection && sections.some(item => item.id === savedSection)) queueMicrotask(() => setSection(savedSection));
     } catch { /* Keep the default section when browser storage is unavailable. */ }
-    setSectionRestored(true);
+    queueMicrotask(() => setSectionRestored(true));
   }, []);
 
   useEffect(() => {
@@ -135,7 +135,7 @@ export default function VendorDashboard({ vendorId }: { vendorId: string }) {
     }
   };
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => { queueMicrotask(() => { void refresh(); }); }, []);
 
   useEffect(() => {
     let active = true;

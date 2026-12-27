@@ -13,6 +13,8 @@ export default function FeaturedProductsManager({ products, initialOrder }: { pr
         const winners = new Map<string, Product>();
         for (const product of products) {
             const expiresAt = Date.parse(product.featured_until || '');
+            // Expiry is evaluated at render time so an expired paid boost stops winning immediately.
+            // eslint-disable-next-line react-hooks/purity
             if (!product.is_featured || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) continue;
             const current = winners.get(product.vendor_id);
             if (!current || expiresAt > Date.parse(current.featured_until || '')) winners.set(product.vendor_id, product);

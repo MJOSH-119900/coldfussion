@@ -8,8 +8,15 @@ import { createHash, randomBytes } from 'node:crypto';
 import { requireAdmin, requireSuperAdmin } from '../../lib/auth';
 import { createSupabaseAdminClient } from '../../server/supabase-admin';
 import { prisma } from '../../server/db';
+import type { User } from '@supabase/supabase-js';
+import type { Prisma } from '../../generated/prisma/client';
 
 const recoveryCollection = 'account_recovery_tokens';
+type RecoveryToken = Record<string, unknown>;
+
+function asRecoveryToken(value: unknown): RecoveryToken | null {
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as RecoveryToken : null;
+}
 
 export async function getEmailNotificationsEnabledForRecoveryAction() {
     const siteSettings = await readJson<Record<string, unknown>>('site_settings.json', {});
@@ -22,7 +29,7 @@ export async function createManualAccountRecoveryLinkAction(emailInput: string, 
     const email = String(emailInput || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { success: false as const, error: 'Enter the account email address.' };
     const admin = createSupabaseAdminClient();
-    let user: any;
+    let user: User | undefined;
     for (let page = 1; ; page++) {
         const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
         if (error) return { success: false as const, error: 'Could not check the account. Try again later.' };
@@ -50,9 +57,13 @@ export async function createManualAccountRecoveryLinkAction(emailInput: string, 
     const now = new Date();
     await prisma.$transaction(async tx => {
         const oldTokens = await tx.storeRecord.findMany({ where: { collection: recoveryCollection } });
-        const expiredIds = oldTokens.filter(row => !Number.isFinite(Date.parse(String((row.data as any)?.expiresAt))) || Date.parse(String((row.data as any)?.expiresAt)) <= now.getTime()).map(row => row.recordId);
+        const expiredIds = oldTokens.filter(row => {
+            const payload = asRecoveryToken(row.data);
+            const expiresAt = Date.parse(String(payload?.expiresAt || ''));
+            return !Number.isFinite(expiresAt) || expiresAt <= now.getTime();
+        }).map(row => row.recordId);
         if (expiredIds.length) await tx.storeRecord.deleteMany({ where: { collection: recoveryCollection, recordId: { in: expiredIds } } });
-        const oldIds = oldTokens.filter(row => (row.data as any)?.userId === user.id).map(row => row.recordId);
+        const oldIds = oldTokens.filter(row => asRecoveryToken(row.data)?.userId === user.id).map(row => row.recordId);
         if (oldIds.length) await tx.storeRecord.deleteMany({ where: { collection: recoveryCollection, recordId: { in: oldIds } } });
         await tx.storeRecord.create({
             data: {
@@ -88,8 +99,8 @@ export async function completeManualAccountRecoveryAction(tokenInput: string, pa
 
     const tokenHash = createHash('sha256').update(token).digest('hex');
     const record = await prisma.storeRecord.findUnique({ where: { collection_recordId: { collection: recoveryCollection, recordId: tokenHash } } });
-    const payload = record?.data as any;
-    const expiresAt = Date.parse(payload?.expiresAt);
+    const payload = asRecoveryToken(record?.data);
+    const expiresAt = Date.parse(String(payload?.expiresAt || ''));
     if (!payload?.userId || !payload?.role || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
         await prisma.storeRecord.deleteMany({ where: { collection: recoveryCollection, recordId: tokenHash } });
         return { success: false as const, error: 'This recovery link is invalid or expired. Ask the administrator to issue a new one.' };
@@ -106,7 +117,7 @@ export async function completeManualAccountRecoveryAction(tokenInput: string, pa
         return { success: true as const, role: payload.role as string };
     } catch (error) {
         console.error('Manual account recovery failed:', error instanceof Error ? error.message : error);
-        await prisma.storeRecord.create({ data: { collection: recoveryCollection, recordId: tokenHash, data: payload } }).catch(restoreError => console.error('Could not restore unused recovery token:', restoreError));
+        await prisma.storeRecord.create({ data: { collection: recoveryCollection, recordId: tokenHash, data: payload as Prisma.InputJsonObject } }).catch(restoreError => console.error('Could not restore unused recovery token:', restoreError));
         return { success: false as const, error: 'Could not update the password. The link remains available; try again or ask the administrator for a new one.' };
     }
 }

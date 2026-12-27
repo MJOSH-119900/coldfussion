@@ -27,9 +27,9 @@ export default function NotificationBell({ audience = 'customers' }: { audience?
     useEffect(() => {
         try {
             const saved = JSON.parse(window.localStorage.getItem(storageKey) || '[]');
-            if (Array.isArray(saved)) setReadIds(saved.filter((id): id is string => typeof id === 'string'));
-        } catch { setReadIds([]); }
-        void refresh();
+        if (Array.isArray(saved)) queueMicrotask(() => setReadIds(saved.filter((id): id is string => typeof id === 'string')));
+        } catch { queueMicrotask(() => setReadIds([])); }
+        queueMicrotask(() => { void refresh(); });
         const timer = window.setInterval(() => void refresh(), 60_000);
         return () => window.clearInterval(timer);
     }, [refresh, storageKey]);

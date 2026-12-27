@@ -8,6 +8,10 @@ import { createOrderReceiptToken, hashOrderReceiptToken, isOrderReceiptConfirmat
 import { normalizeWhatsAppNumber } from './whatsapp-number';
 import { ADMIN_STORE_VENDOR_ID } from './latest-products';
 
+type VendorRecord = { vendor_id: string; whatsapp_number?: string; username?: string; business_name: string; subscription_started_at?: string; subscription_expires_at?: string; access_expires_at?: string; subscription_plan?: string; payment_authorized_at?: string; created_at?: string };
+type LikeRecord = { product_id: string; visitor_id: string; created_at?: string };
+type AnalyticsRecord = { event_id: string; type: string; product_id: string; vendor_id: string; visitor_id: string; timestamp: string; order_id?: string };
+
 function withoutReceiptTokenHash(order: Order): Order {
     const safeOrder = { ...order };
     delete safeOrder.receipt_confirmation_token_hash;
@@ -30,7 +34,7 @@ export async function createWhatsAppOrders(items: CartItem[], customerName?: str
         grouped.set(item.vendor_id, arr);
     }
     const products = await readJson<Product[]>('products.json', []);
-    const vendors = await readJson<any[]>('vendors.json', []);
+    const vendors = await readJson<VendorRecord[]>('vendors.json', []);
     const orders: Order[] = [];
     for (const [vendorId, group] of grouped) {
         const vendor = vendors.find(v => v.vendor_id === vendorId);
@@ -225,28 +229,28 @@ export async function recordEngagement(type: 'view' | 'like' | 'unlike' | 'enqui
     const now = new Date().toISOString();
     if (type === 'like' || type === 'unlike') {
         let changed = false;
-        await updateJson<any[]>('likes.json', likes => {
+        await updateJson<LikeRecord[]>('likes.json', likes => {
             const alreadyLiked = likes.some(l => l.product_id === productId && l.visitor_id === visitorId);
             if (type === 'like' && !alreadyLiked) { changed = true; return [...likes, { product_id: productId, visitor_id: visitorId, created_at: now }]; }
             if (type === 'unlike' && alreadyLiked) { changed = true; return likes.filter(l => !(l.product_id === productId && l.visitor_id === visitorId)); }
             return likes;
         }, []);
         if (changed) await updateJson<Product[]>('products.json', ps => ps.map(p => p.id === productId ? { ...p, likes_count: Math.max(0, (p.likes_count || 0) + (type === 'like' ? 1 : -1)) } : p), []);
-        if (changed) await updateJson<any[]>('analytics.json', a => [...a, { event_id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, type, product_id: productId, vendor_id: product.vendor_id, visitor_id: visitorId, timestamp: now, order_id: orderId }], []);
+        if (changed) await updateJson<AnalyticsRecord[]>('analytics.json', a => [...a, { event_id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, type, product_id: productId, vendor_id: product.vendor_id, visitor_id: visitorId, timestamp: now, order_id: orderId }], []);
         revalidatePath('/');
         revalidatePath(`/product/${productId}`);
         revalidatePath('/admin');
         return { success: true, duplicate: !changed };
     }
     if (type === 'view') {
-        const analytics = await readJson<any[]>('analytics.json', []);
+        const analytics = await readJson<AnalyticsRecord[]>('analytics.json', []);
         if (analytics.some(a => a.type === 'view' && a.product_id === productId && a.visitor_id === visitorId)) return { success: true, duplicate: true };
     }
-    await updateJson<any[]>('analytics.json', a => [...a, { event_id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, type, product_id: productId, vendor_id: product.vendor_id, visitor_id: visitorId, timestamp: now, order_id: orderId }], []);
+    await updateJson<AnalyticsRecord[]>('analytics.json', a => [...a, { event_id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, type, product_id: productId, vendor_id: product.vendor_id, visitor_id: visitorId, timestamp: now, order_id: orderId }], []);
     return { success: true };
 }
 export async function getVendorOrdersAction() { const session = await requireVendor(); return (await readJson<Order[]>('orders.json', [])).filter(o => o.vendor_id === session.vendorId).map(withoutReceiptTokenHash); }
-export async function getVendorStatsAction() { const session = await requireVendor(); const [products, orders, analytics] = await Promise.all([readJson<Product[]>('products.json', []), readJson<Order[]>('orders.json', []), readJson<any[]>('analytics.json', [])]); const own = products.filter(p => p.vendor_id === session.vendorId), ord = orders.filter(o => o.vendor_id === session.vendorId), sold = ord.filter(o => o.status === 'Sold'); return { products: own.length, active: own.filter(p => p.is_available).length, inventory: own.reduce((s, p) => s + (p.available_quantity || 0), 0), enquiries: analytics.filter(a => a.vendor_id === session.vendorId && a.type === 'enquiry').length, pending: ord.filter(o => o.status === 'Pending').length, confirmed: ord.filter(o => o.status === 'Acknowledged' || o.status === 'Processing').length, sold: sold.length, revenue: sold.reduce((s, o) => s + o.total, 0) }; }
+export async function getVendorStatsAction() { const session = await requireVendor(); const [products, orders, analytics] = await Promise.all([readJson<Product[]>('products.json', []), readJson<Order[]>('orders.json', []), readJson<AnalyticsRecord[]>('analytics.json', [])]); const own = products.filter(p => p.vendor_id === session.vendorId), ord = orders.filter(o => o.vendor_id === session.vendorId), sold = ord.filter(o => o.status === 'Sold'); return { products: own.length, active: own.filter(p => p.is_available).length, inventory: own.reduce((s, p) => s + (p.available_quantity || 0), 0), enquiries: analytics.filter(a => a.vendor_id === session.vendorId && a.type === 'enquiry').length, pending: ord.filter(o => o.status === 'Pending').length, confirmed: ord.filter(o => o.status === 'Acknowledged' || o.status === 'Processing').length, sold: sold.length, revenue: sold.reduce((s, o) => s + o.total, 0) }; }
 export async function getAdminOrdersAction() {
     await requireAdmin();
     const [orders, vendors] = await Promise.all([
@@ -259,9 +263,9 @@ export async function getAdminOrdersAction() {
             (order.vendor_id === 'admin' ? 'Store Admin' : order.vendor_id),
     }));
 }
-export async function getVendorProfileAction() { const session = await requireVendor(); const vendors = await readJson<any[]>('vendors.json', []); const vendor = vendors.find(v => v.vendor_id === session.vendorId); if (!vendor)
+export async function getVendorProfileAction() { const session = await requireVendor(); const vendors = await readJson<VendorRecord[]>('vendors.json', []); const vendor = vendors.find(v => v.vendor_id === session.vendorId); if (!vendor)
     return null; return { vendor_id: vendor.vendor_id, username: vendor.username || '', business_name: vendor.business_name, whatsapp_number: vendor.whatsapp_number || '', subscription_started_at: vendor.subscription_started_at || vendor.payment_authorized_at || vendor.created_at || '', subscription_expires_at: vendor.subscription_expires_at || vendor.access_expires_at || '', subscription_plan: vendor.subscription_plan || '' }; }
 export async function updateVendorWhatsAppAction(number: string) { const session = await requireVendor(); const normalized = normalizeWhatsAppNumber(number); if (!normalized)
-    return { success: false, error: 'Enter a valid WhatsApp number with country code.' }; let updated = false; await updateJson<any[]>('vendors.json', vendors => vendors.map(v => { if (v.vendor_id !== session.vendorId)
+    return { success: false, error: 'Enter a valid WhatsApp number with country code.' }; let updated = false; await updateJson<VendorRecord[]>('vendors.json', vendors => vendors.map(v => { if (v.vendor_id !== session.vendorId)
     return v; updated = true; return { ...v, whatsapp_number: normalized, updated_at: new Date().toISOString() }; }), []); if (!updated)
     return { success: false, error: 'Vendor profile not found.' }; revalidatePath('/'); revalidatePath('/vendor/dashboard'); return { success: true }; }

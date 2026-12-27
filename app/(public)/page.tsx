@@ -2,13 +2,16 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import Storefront from './components/Storefront';
 import { readJson } from '../../lib/json-store';
-import { Product } from './components/types/store';
+import { Order, Product } from './components/types/store';
 import { getBannerSettings } from '../../lib/banners';
 import { getBrandSettings } from '../../lib/branding';
 import { isVendorAccessActive } from '../../lib/vendor-onboarding';
 import { getFairProductsAction } from './components/public-actions';
 import { ADMIN_STORE_VENDOR_ID } from '../../lib/latest-products';
 import { normalizeWhatsAppNumber } from '../../lib/whatsapp-number';
+
+type PublicVendor = { vendor_id: string; status?: string; subscription_status?: string; subscription_started_at?: string; subscription_expires_at?: string; access_expires_at?: string; whatsapp_number?: string; business_name?: string };
+type AnalyticsRecord = { type: string; product_id?: string };
 
 export const metadata: Metadata = {
     alternates: { canonical: '/' },
@@ -18,15 +21,17 @@ export default function PublicStorefront() { return <Suspense fallback={<main cl
 async function StorefrontContent() {
     const [products, orders, analytics, vendors, bannerSettings, brand, fairPage] = await Promise.all([
         readJson<Product[]>('products.json', []),
-        readJson<any[]>('orders.json', []),
-        readJson<any[]>('analytics.json', []),
-        readJson<any[]>('vendors.json', []),
+        readJson<Order[]>('orders.json', []),
+        readJson<AnalyticsRecord[]>('analytics.json', []),
+        readJson<PublicVendor[]>('vendors.json', []),
         getBannerSettings(),
         getBrandSettings(),
         getFairProductsAction({ page_limit: 20, page_offset: 0 }),
     ]);
     const sold = new Map<string, number>();
-    orders.filter(o => o.status === 'Sold').forEach(o => o.items.forEach((i: any) => sold.set(i.product_id, (sold.get(i.product_id) || 0) + i.quantity)));
+    orders.filter(o => o.status === 'Sold').forEach(o => o.items.forEach(item => sold.set(item.product_id, (sold.get(item.product_id) || 0) + item.quantity)));
+    // Subscription visibility is time-sensitive and checked for each server render.
+    // eslint-disable-next-line react-hooks/purity
     const now = Date.now();
     const activeVendorIds = new Set([...vendors.filter(vendor => fairPage.success
         ? ['approved', 'active'].includes(String(vendor.status || '')) && vendor.subscription_status === 'active' && (!vendor.subscription_started_at || Date.parse(String(vendor.subscription_started_at)) <= now) && Date.parse(String(vendor.subscription_expires_at || '')) > now

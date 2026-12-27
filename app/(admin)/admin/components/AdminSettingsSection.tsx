@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { BannerSettings, OwnerAbout, Product, StorefrontTheme } from '../../../(public)/components/types/store';
+import type { BannerSettings, BrandSettings, OwnerAbout, Product, StorefrontTheme } from '../../../(public)/components/types/store';
 import type { VendorOnboardingSettings } from '../../../../lib/vendor-onboarding';
 import { DEFAULT_VENDOR_ONBOARDING_SETTINGS } from '../../../../lib/vendor-onboarding';
 import { DEFAULT_VENDOR_PRICING, type VendorAddonKey, type VendorPlanKey, type VendorPricingSettings } from '../../../../lib/vendor-pricing';
@@ -20,7 +20,7 @@ import { useBranding } from '../../../(public)/components/BrandingProvider';
 import { optimizeImageInput } from '../../../../lib/image-optimizer';
 
 type SettingsData = Awaited<ReturnType<typeof getVendorPricingAdminAction>>;
-type Props = { brand: any; banners: BannerSettings; about?: OwnerAbout; music: Awaited<ReturnType<typeof getMusicTracksAction>>; products: Product[]; productsLoading: boolean };
+type Props = { brand: BrandSettings; banners: BannerSettings; about?: OwnerAbout; music: Awaited<ReturnType<typeof getMusicTracksAction>>; products: Product[]; productsLoading: boolean };
 const tabs = ['General', 'Payments', 'Subscriptions / Pricing', 'Vendors', 'Uploads', 'Email', 'Storefront', 'Support'] as const;
 const storefrontTabs = ['Brand & logo', 'Banners', 'Featured products', 'About', 'Music', 'Promotions', 'Theme'] as const;
 const DEFAULT_THEME: StorefrontTheme = { preset: 'default', primary: '#7c3aed', accent: '#db2777', decorationImage: '', mobileBackground: true };
@@ -61,9 +61,11 @@ export default function AdminSettingsSection({ brand, banners, about, music, pro
     useEffect(() => {
         const vendor = vendors.find(item => item.vendor_id === vendorId);
         if (!vendor) return;
-        setDurationDays('30'); setMaxProducts(String(vendor.max_products || 5)); setMaxImages(String(vendor.max_product_images || 3));
-        setSubscriptionStatus(vendor.subscription_status === 'inactive' ? 'inactive' : 'active');
-        setCategories((vendor.allowed_categories || []).join(', ')); setBrands((vendor.allowed_brands || []).join(', '));
+        queueMicrotask(() => {
+            setDurationDays('30'); setMaxProducts(String(vendor.max_products || 5)); setMaxImages(String(vendor.max_product_images || 3));
+            setSubscriptionStatus(vendor.subscription_status === 'inactive' ? 'inactive' : 'active');
+            setCategories((vendor.allowed_categories || []).join(', ')); setBrands((vendor.allowed_brands || []).join(', '));
+        });
     }, [vendorId, vendors]);
 
     const save = async (operation: () => Promise<unknown>, success: string) => {
@@ -75,7 +77,7 @@ export default function AdminSettingsSection({ brand, banners, about, music, pro
     const patchPlan = (key: VendorPlanKey, field: string, value: unknown) => setPricing(current => ({ ...current, plans: { ...current.plans, [key]: { ...current.plans[key], [field]: value } } }));
     const patchAddon = (key: VendorAddonKey, field: string, value: unknown) => setPricing(current => ({ ...current, addons: { ...current.addons, [key]: { ...current.addons[key], [field]: value } } }));
     const selectedVendor = vendors.find(item => item.vendor_id === vendorId);
-    useEffect(() => setFeatureAvailable(!pricing.vendor_overrides[vendorId]?.disabled?.includes(overrideKey)), [vendorId, overrideKey, pricing.vendor_overrides]);
+    useEffect(() => { queueMicrotask(() => setFeatureAvailable(!pricing.vendor_overrides[vendorId]?.disabled?.includes(overrideKey))); }, [vendorId, overrideKey, pricing.vendor_overrides]);
 
     return <div className="space-y-5">
       <div><h2 className="text-2xl font-black">Settings</h2><p className="mt-1 text-sm text-slate-500">Store configuration, vendor plans, payments, and communication.</p></div>

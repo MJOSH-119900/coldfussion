@@ -17,14 +17,16 @@ export default function VendorSetupEntry({ email }: { email: string }) {
         const setupToken = new URLSearchParams(window.location.hash.slice(1)).get('setup_token') || '';
         if (!setupToken) {
             if (email) {
-                setSetupEmail(email);
-                setTokenChecked(true);
+                queueMicrotask(() => {
+                    setSetupEmail(email);
+                    setTokenChecked(true);
+                });
                 return;
             }
             const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
             const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
             if (!supabaseUrl || !supabaseKey) {
-                setTokenChecked(true);
+                queueMicrotask(() => setTokenChecked(true));
                 return;
             }
             const supabase = createBrowserClient(supabaseUrl, supabaseKey, {
@@ -35,7 +37,7 @@ export default function VendorSetupEntry({ email }: { email: string }) {
             }).catch(error => console.error('Could not load the verified vendor email:', error)).finally(() => setTokenChecked(true));
             return;
         }
-        setToken(setupToken);
+        queueMicrotask(() => setToken(setupToken));
         void getVendorWhatsAppSetupInfoAction(setupToken).then(result => {
             if (result.success) setTokenInfo({ email: result.email, ownerName: result.ownerName });
         }).catch(error => console.error('Could not validate vendor setup link:', error)).finally(() => setTokenChecked(true));

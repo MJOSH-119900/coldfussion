@@ -24,8 +24,10 @@ export default function ProductDetails({ product, relatedProducts = [] }: { prod
     try {
       const likes: string[] = JSON.parse(localStorage.getItem('user_likes') || '[]');
       const wishlist: string[] = JSON.parse(localStorage.getItem('user_wishlist') || '[]');
-      setLiked(likes.includes(product.id));
-      setInWishlist(wishlist.includes(product.id));
+      queueMicrotask(() => {
+        setLiked(likes.includes(product.id));
+        setInWishlist(wishlist.includes(product.id));
+      });
     } catch { /* ignore invalid legacy storage */ }
   }, [product]);
 

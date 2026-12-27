@@ -1,5 +1,5 @@
 export type VendorPlanKey = 'daily' | 'weekly' | 'monthly' | 'annually';
-export type VendorAddonKey = 'extra_category' | 'extra_slots' | 'extra_image_views' | 'featured_boost' | 'both_listing_modes';
+export type VendorAddonKey = 'extra_category' | 'extra_slots' | 'extra_image_views' | 'featured_boost';
 
 export type VendorPricingSettings = {
     plans: Record<VendorPlanKey, { label: string; price: number; duration_days: number; enabled: boolean; max_products: number; max_product_images: number }>;
@@ -19,18 +19,19 @@ export const DEFAULT_VENDOR_PRICING: VendorPricingSettings = {
         extra_slots: { label: 'Five slots in a category', price: 300, duration_days: 0, enabled: true, quantity: 5 },
         extra_image_views: { label: 'Extra images per product', price: 250, duration_days: 0, enabled: true, quantity: 1 },
         featured_boost: { label: 'Featured product boost', price: 500, duration_days: 7, enabled: true, quantity: 1 },
-        both_listing_modes: { label: 'Unlock both listing types', price: 500, duration_days: 0, enabled: true, quantity: 1 },
     },
     vendor_overrides: {},
 };
 
 export function normalizeVendorPricing(value: unknown): VendorPricingSettings {
-    const raw = value && typeof value === 'object' ? value as Record<string, any> : {};
+    const raw = isRecord(value) ? value : {};
+    const rawPlans = isRecord(raw.plans) ? raw.plans : {};
+    const rawAddons = isRecord(raw.addons) ? raw.addons : {};
     const plans = { ...DEFAULT_VENDOR_PRICING.plans };
     const addons = { ...DEFAULT_VENDOR_PRICING.addons };
     for (const key of Object.keys(plans) as VendorPlanKey[]) {
-        const item = raw.plans?.[key];
-        if (!item || typeof item !== 'object') continue;
+        const item = rawPlans[key];
+        if (!isRecord(item)) continue;
         plans[key] = {
             label: String(item.label || plans[key].label).trim().slice(0, 40),
             price: finiteInt(item.price, plans[key].price, 0, 100000000),
@@ -41,8 +42,8 @@ export function normalizeVendorPricing(value: unknown): VendorPricingSettings {
         };
     }
     for (const key of Object.keys(addons) as VendorAddonKey[]) {
-        const item = raw.addons?.[key];
-        if (!item || typeof item !== 'object') continue;
+        const item = rawAddons[key];
+        if (!isRecord(item)) continue;
         addons[key] = {
             label: String(item.label || addons[key].label).trim().slice(0, 60),
             price: finiteInt(item.price, addons[key].price, 0, 100000000),
@@ -52,11 +53,11 @@ export function normalizeVendorPricing(value: unknown): VendorPricingSettings {
         };
     }
     const overrides: VendorPricingSettings['vendor_overrides'] = {};
-    if (raw.vendor_overrides && typeof raw.vendor_overrides === 'object') {
-        for (const [vendorId, override] of Object.entries(raw.vendor_overrides as Record<string, any>)) {
-            if (!override || typeof override !== 'object') continue;
+    if (isRecord(raw.vendor_overrides)) {
+        for (const [vendorId, override] of Object.entries(raw.vendor_overrides)) {
+            if (!isRecord(override)) continue;
             const prices: Record<string, number> = {};
-            if (override.prices && typeof override.prices === 'object') {
+            if (isRecord(override.prices)) {
                 for (const [key, price] of Object.entries(override.prices)) prices[key] = finiteInt(price, 0, 0, 100000000);
             }
             overrides[vendorId] = { prices, disabled: Array.isArray(override.disabled) ? override.disabled.map(String) : [] };
@@ -68,6 +69,10 @@ export function normalizeVendorPricing(value: unknown): VendorPricingSettings {
 function finiteInt(value: unknown, fallback: number, min: number, max: number) {
     const number = Number(value);
     return Number.isFinite(number) ? Math.max(min, Math.min(max, Math.floor(number))) : fallback;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export function vendorPriceFor(settings: VendorPricingSettings, vendorId: string, key: string, fallback: number) {

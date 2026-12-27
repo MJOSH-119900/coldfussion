@@ -36,7 +36,7 @@ export default function AdminStorageUsageManager() {
         }
     }, []);
 
-    useEffect(() => { void refresh(); }, [refresh]);
+    useEffect(() => { queueMicrotask(() => { void refresh(); }); }, [refresh]);
 
     return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">

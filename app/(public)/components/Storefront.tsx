@@ -121,8 +121,8 @@ export default function Storefront({ products, initialFeedProducts = products, b
     const banners = bannerSettings.slides;
     useEffect(() => {
         try {
-            if (window.localStorage.getItem('centrafuse-storefront-guide-seen') !== 'true') setShowFirstVisitGuide(true);
-        } catch { setShowFirstVisitGuide(true); }
+            if (window.localStorage.getItem('centrafuse-storefront-guide-seen') !== 'true') queueMicrotask(() => setShowFirstVisitGuide(true));
+        } catch { queueMicrotask(() => setShowFirstVisitGuide(true)); }
     }, []);
     const closeFirstVisitGuide = () => {
         setShowFirstVisitGuide(false);
@@ -150,7 +150,7 @@ export default function Storefront({ products, initialFeedProducts = products, b
     const intervalMultiplier = bannerSettings.intervalUnit === 'days' ? 86400000 : bannerSettings.intervalUnit === 'hours' ? 3600000 : 1000;
     const rotationMs = bannerSettings.intervalValue * intervalMultiplier;
     useEffect(() => {
-        setFeaturedNow(Date.now());
+        queueMicrotask(() => setFeaturedNow(Date.now()));
         const timer = window.setInterval(() => setFeaturedNow(Date.now()), 60_000);
         return () => window.clearInterval(timer);
     }, []);
@@ -174,10 +174,12 @@ export default function Storefront({ products, initialFeedProducts = products, b
         } catch {
             visitorId = `visit-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         }
-        setSponsoredVisitorId(visitorId);
-        setSponsoredRotationOffset(rotationOffset);
+        queueMicrotask(() => {
+            setSponsoredVisitorId(visitorId);
+            setSponsoredRotationOffset(rotationOffset);
+        });
     }, []);
-    useEffect(() => setActiveFeatured(0), [sponsoredFeaturedProducts.length]);
+    useEffect(() => { queueMicrotask(() => setActiveFeatured(0)); }, [sponsoredFeaturedProducts.length]);
     useEffect(() => {
         if (sponsoredFeaturedProducts.length < 2) return;
         const timeout = window.setTimeout(() => setActiveFeatured(current => (current + 1) % sponsoredFeaturedProducts.length), 7000);
@@ -356,6 +358,8 @@ export default function Storefront({ products, initialFeedProducts = products, b
         });
     }, [feedProducts, query, category, brandFilter, subcategory, sort, condition, availableOnly, maxPrice, featuredNow]);
     const alreadyShown = new Set<string>();
+    // This server-rendered fallback keeps expired latest-product labels hidden before hydration.
+    // eslint-disable-next-line react-hooks/purity
     const latestCandidates = normalizeLatestProducts(products, featuredNow || Date.now())
         .filter(p => p.is_latest)
         .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));

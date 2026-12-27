@@ -23,7 +23,7 @@ export default function VendorUpgradeRequestsManager() {
       throw error;
     }
   };
-  useEffect(() => { void reload().catch(error => notify('error', error instanceof Error ? error.message : 'Could not load upgrade requests.', 'Load failed')).finally(() => setLoading(false)); }, []);
+  useEffect(() => { queueMicrotask(() => { void reload().catch(error => notify('error', error instanceof Error ? error.message : 'Could not load upgrade requests.', 'Load failed')).finally(() => setLoading(false)); }); }, []);
   const decide = async (request: Request, approve: boolean) => {
     const note = await prompt({ title: `${approve ? 'Approve' : 'Reject'} payment request`, message: `${request.reference_code} · ${approve ? 'Add an optional admin note.' : 'Add an optional reason for rejection.'}`, placeholder: approve ? 'Optional admin note' : 'Optional rejection reason', confirmText: approve ? 'Approve request' : 'Reject request', danger: !approve });
     if (note === null) return;

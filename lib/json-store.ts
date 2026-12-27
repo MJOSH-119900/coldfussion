@@ -30,9 +30,11 @@ function asJson(value: unknown): Prisma.InputJsonValue {
     return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }
 
-function asRecord(value: unknown): Record<string, any> {
+type JsonRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): JsonRecord {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
-        ? value as Record<string, any>
+        ? value as JsonRecord
         : {};
 }
 
@@ -244,7 +246,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
     const items = value.map((item, index) => {
         if (!item || typeof item !== 'object' || Array.isArray(item))
             throw new Error(`${name} contains an invalid record at index ${index}.`);
-        return { data: item as Record<string, any>, index };
+        return { data: item as JsonRecord, index };
     });
 
     switch (name) {
@@ -330,7 +332,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 businessCategory: String(data.business_category || ''), businessDescription: String(data.business_description || ''),
                 productMainCategory: String(data.product_main_category || 'Other Categories'),
                 productSubcategory: String(data.product_subcategory || 'Other'),
-                listingMode: data.listing_mode === 'custom' ? 'custom' : 'standard',
+                listingMode: data.listing_mode === 'standard' || data.listing_mode === 'custom' || data.listing_mode === 'both' ? String(data.listing_mode) : 'both',
                 requestedBrand: String(data.requested_brand || 'Unbranded'),
                 verificationDocType: String(data.verification_doc_type || ''),
                 verificationDocPath: String(data.verification_doc_path || ''),
@@ -359,7 +361,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 setupTokenExpiresAt: data.setup_token_expires_at == null ? undefined : String(data.setup_token_expires_at),
                 setupTokenUsedAt: data.setup_token_used_at == null ? undefined : String(data.setup_token_used_at),
                 setupLinkRequestedAt: data.setup_link_requested_at == null ? undefined : String(data.setup_link_requested_at),
-            })) as any });
+            })) as unknown as Prisma.VendorRequestCreateManyInput[] });
             return;
         }
         case 'custom_agreements.json': {
@@ -370,7 +372,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 buyerName: String(data.buyer_name || ''), buyerContact: String(data.buyer_contact || ''),
                 orderReference: String(data.order_reference || ''), documentPath: String(data.document_path || ''),
                 createdAt: String(data.created_at || new Date().toISOString()),
-            })) as any });
+            })) as unknown as Prisma.VendorCustomAgreementCreateManyInput[] });
             return;
         }
         case 'orders.json': {
@@ -389,13 +391,13 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                     receiptConfirmationExpiresAt: data.receipt_confirmation_expires_at == null ? undefined : String(data.receipt_confirmation_expires_at),
                     receiptConfirmationSentAt: data.receipt_confirmation_sent_at == null ? undefined : String(data.receipt_confirmation_sent_at),
                     customerReceivedAt: data.customer_received_at == null ? undefined : String(data.customer_received_at),
-                    items: { create: (Array.isArray(data.items) ? data.items : []).map((line: Record<string, any>, sortOrder: number) => ({
+                    items: { create: (Array.isArray(data.items) ? data.items : []).map((line: JsonRecord, sortOrder: number) => ({
                         sortOrder, productId: String(line.product_id || ''), vendorId: String(line.vendor_id || ''),
                         productName: String(line.product_name || ''), selectedSize: line.selected_size == null ? undefined : String(line.selected_size),
                         productImage: line.product_image == null ? undefined : String(line.product_image),
                         unitPrice: Number(line.unit_price || 0), quantity: Number(line.quantity || 0), subtotal: Number(line.subtotal || 0),
                     })) },
-                    statusHistory: { create: (Array.isArray(data.status_history) ? data.status_history : []).map((change: Record<string, any>, sortOrder: number) => ({
+                    statusHistory: { create: (Array.isArray(data.status_history) ? data.status_history : []).map((change: JsonRecord, sortOrder: number) => ({
                         sortOrder, status: String(change.status || ''), at: String(change.at || ''), actor: String(change.actor || ''),
                     })) },
                 } });
@@ -410,7 +412,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 vendorId: data.vendor_id == null ? undefined : String(data.vendor_id),
                 visitorId: data.visitor_id == null ? undefined : String(data.visitor_id),
                 timestamp: String(data.timestamp || ''), orderId: data.order_id == null ? undefined : String(data.order_id),
-            })) as any });
+            })) as unknown as Prisma.AnalyticsEventCreateManyInput[] });
             return;
         }
         case 'likes.json': {
@@ -418,7 +420,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
             if (items.length) await tx.productLike.createMany({ data: items.map(({ data, index }) => ({
                 productId: String(data.product_id), visitorId: String(data.visitor_id),
                 sortOrder: index, createdAt: String(data.created_at || new Date().toISOString()),
-            })) as any });
+            })) as unknown as Prisma.ProductLikeCreateManyInput[] });
             return;
         }
         case 'customer_inquiries.json': {
@@ -427,7 +429,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 id: String(data.id), sortOrder: index, whatsapp: String(data.whatsapp || ''),
                 category: String(data.category || 'other'), message: String(data.message || ''),
                 createdAt: String(data.created_at || new Date().toISOString()), status: String(data.status || 'new'),
-            })) as any });
+            })) as unknown as Prisma.CustomerInquiryCreateManyInput[] });
             return;
         }
         case 'product_feedback.json': {
@@ -437,7 +439,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
                 productTitle: String(data.product_title || ''), name: String(data.name || ''),
                 rating: Number(data.rating || 0), message: String(data.message || ''),
                 createdAt: String(data.created_at || new Date().toISOString()), status: String(data.status || 'pending'),
-            })) as any });
+            })) as unknown as Prisma.ProductFeedbackCreateManyInput[] });
             return;
         }
         case 'music.json': {
@@ -445,7 +447,7 @@ async function writeToStore(tx: StoreTransaction, name: JsonFileName, value: unk
             if (items.length) await tx.musicTrack.createMany({ data: items.map(({ data, index }) => ({
                 id: String(data.id), sortOrder: index, title: String(data.title || ''),
                 file: String(data.file || ''), createdAt: String(data.created_at || new Date().toISOString()),
-            })) as any });
+            })) as unknown as Prisma.MusicTrackCreateManyInput[] });
             return;
         }
         case 'auth_otps.json': {

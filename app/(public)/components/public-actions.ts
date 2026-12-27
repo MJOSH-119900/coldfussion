@@ -145,7 +145,7 @@ export async function getFairProductsAction(filters: FairProductFilters = {}) {
 
 /** Public storefront read only. No admin/vendor session is required. */
 export async function getPublicProductsAction() {
-    const [products, vendors, brand] = await Promise.all([readJson<Product[]>('products.json', []), readJson<any[]>('vendors.json', []), getBrandSettings()]);
+    const [products, vendors, brand] = await Promise.all([readJson<Product[]>('products.json', []), readJson<Array<{ vendor_id: string; status?: string; subscription_status?: string; subscription_started_at?: string; subscription_expires_at?: string; access_expires_at?: string; whatsapp_number?: string; business_name?: string }>>('vendors.json', []), getBrandSettings()]);
     const activeVendorIds = new Set([
         ...vendors.filter(isVendorSubscriptionActive).map(vendor => vendor.vendor_id),
         ADMIN_STORE_VENDOR_ID,

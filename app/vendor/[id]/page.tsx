@@ -7,10 +7,12 @@ import { isVendorSubscriptionActive } from '../../../lib/vendor-onboarding';
 import { BackToStorefrontLink } from '../../(public)/components/StorefrontLinks';
 import { ADMIN_STORE_VENDOR_ID } from '../../../lib/latest-products';
 
+type VendorStoreRecord = { vendor_id: string; business_name: string; business_description?: string; status?: string; access_expires_at?: string | null; subscription_status?: string | null; subscription_expires_at?: string | null; subscription_started_at?: string | null };
+
 export default async function VendorStorefront({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
     const [vendors, products, brand] = await Promise.all([
-        readJson<any[]>('vendors.json', []),
+        readJson<VendorStoreRecord[]>('vendors.json', []),
         readJson<Product[]>('products.json', []),
         getBrandSettings(),
     ]);
